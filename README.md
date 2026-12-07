@@ -1,2 +1,3 @@
-# water-quality-prediction-ml
+# Water Quality Prediction Machine Learning
 End-to-end machine learning pipeline to predict water potability from physicochemical measurements using Scikit-Learn, handling missing data and class imbalance without leakage.
+A machine learning classification project built for VOIS AICTE Batch 2 (2026–2027) that predicts whether water samples are potable (1) or non-potable (0) from 9 chemical and physical properties. It covers exploratory data analysis, leakage-free Pipeline preprocessing (median imputation and scaling), imbalance-aware model comparison (Logistic Regression, Decision Tree, Random Forest, and HistGradientBoosting), feature importance analysis, and model persistence—framed strictly as an early screening tool rather than a replacement for certified lab testing.
