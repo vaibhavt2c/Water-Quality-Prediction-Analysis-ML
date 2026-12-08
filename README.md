@@ -4,7 +4,7 @@
 An end-to-end machine learning project and interactive **Streamlit** web application that predicts whether a water sample is potable (safe for drinking) based on 9 physical and chemical water quality measurements.
 
 ##  Live Demo
-> **App Link:** `[Launch Water Quality Prediction App](https://water-quality-prediction-analysis-ml-nq5eczahke2grxrzvidlh8.streamlit.app/)`
+> **App Link:** [Launch Water Quality Prediction App](https://water-quality-prediction-analysis-ml-nq5eczahke2grxrzvidlh8.streamlit.app/)
 
 ---
 
