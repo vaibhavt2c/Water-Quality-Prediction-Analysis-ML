@@ -97,6 +97,6 @@ streamlit run app.py
 ---
 
 ## Limitations & Disclaimer
-- **Educational Screening Only:** This application is built for machine learning demonstration and preliminary screening—it **cannot** replace certified laboratory water testing.
+- **Educational Screening Only:** This application is built for machine learning demonstration and preliminary screening it **cannot** replace certified laboratory water testing.
 - **Data Limitations:** The dataset only includes physical and chemical parameters and does **not** measure biological contaminants (such as *E. coli* or bacteria) or heavy metals (such as lead or arsenic).
 - **Class Overlap:** Potable and non-potable water samples show significant feature overlap in the dataset, which limits real-world predictive accuracy on unseen samples.
