@@ -1,4 +1,3 @@
-python
 """
 AquaScreen — Water Quality Prediction and Analysis
 Premium white-and-blue Streamlit web application with custom vector SVG icons,
