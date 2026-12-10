@@ -470,9 +470,10 @@ st.markdown(
 # -----------------------------------------------------------------------------
 # Data & Model Loaders
 # -----------------------------------------------------------------------------
-MODEL_PATH = Path("saved_models/best_water_potability_model.joblib")
-META_PATH = Path("saved_models/model_metadata.json")
-DATA_PATH = Path("water_potability.csv")
+BASE_DIR = Path(__file__).resolve().parent
+MODEL_PATH = BASE_DIR / "best_water_potability_model.joblib"
+META_PATH = BASE_DIR / "saved_models" / "model_metadata.json"
+DATA_PATH = BASE_DIR / "water_potability.csv"
 
 BENCHMARK_DF = pd.DataFrame(
     [
@@ -496,7 +497,11 @@ RF_IMPORTANCE_DF = pd.DataFrame(
 @st.cache_resource
 def load_model():
     if MODEL_PATH.exists():
-        return joblib.load(MODEL_PATH)
+        try:
+            return joblib.load(MODEL_PATH)
+        except (EOFError, OSError, ValueError) as exc:
+            st.warning(f"Could not load the saved model: {exc}")
+            return None
     return None
 
 
@@ -713,15 +718,15 @@ def render_predictor():
     model = load_model()
     if model is None:
         st.info(
-            f"Saved model not found at `{MODEL_PATH}`. Place `saved_models/best_water_potability_model.joblib` "
+            f"Saved model not found at `{MODEL_PATH}`. Place `best_water_potability_model.joblib` "
             "in your project directory (or run `water_quality_prediction.ipynb` first)."
         )
         return
 
     PRESETS = {
-        "Sample A: Balanced Profile": dict(ph=7.15, Hardness=185.0, Solids=18500.0, Chloramines=7.2, Sulfate=325.0, Conductivity=410.0, Organic_carbon=12.5, Trihalomethanes=62.0, Turbidity=3.5, miss_ph=False, miss_sulf=False),
-        "Sample B: Extreme Values": dict(ph=3.80, Hardness=295.0, Solids=48000.0, Chloramines=11.4, Sulfate=455.0, Conductivity=690.0, Organic_carbon=24.0, Trihalomethanes=112.0, Turbidity=6.1, miss_ph=False, miss_sulf=False),
-        "Sample C: Missing pH & Sulfate": dict(ph=7.04, Hardness=204.0, Solids=21200.0, Chloramines=6.8, Sulfate=333.1, Conductivity=430.0, Organic_carbon=14.1, Trihalomethanes=68.0, Turbidity=4.0, miss_ph=True, miss_sulf=True),
+        "Sample A: Balanced Profile": dict(ph=7.15, hardness=185.0, solids=18500.0, chloramines=7.2, sulfate=325.0, conductivity=410.0, organic_carbon=12.5, trihalomethanes=62.0, turbidity=3.5, miss_ph=False, miss_sulf=False),
+        "Sample B: Extreme Values": dict(ph=3.80, hardness=295.0, solids=48000.0, chloramines=11.4, sulfate=455.0, conductivity=690.0, organic_carbon=24.0, trihalomethanes=112.0, turbidity=6.1, miss_ph=False, miss_sulf=False),
+        "Sample C: Missing pH & Sulfate": dict(ph=7.04, hardness=204.0, solids=21200.0, chloramines=6.8, sulfate=333.1, conductivity=430.0, organic_carbon=14.1, trihalomethanes=68.0, turbidity=4.0, miss_ph=True, miss_sulf=True),
     }
 
     p1, p2, p3 = st.columns(3)
@@ -739,17 +744,17 @@ def render_predictor():
         with c1:
             miss_ph = st.checkbox("Simulate missing pH (NaN)", key="in_miss_ph")
             ph = st.number_input("pH (0 - 14)", min_value=0.0, max_value=14.0, step=0.05, key="in_ph", disabled=miss_ph)
-            hardness = st.number_input("Hardness (mg/L)", min_value=0.0, max_value=500.0, step=1.0, key="in_Hardness")
-            solids = st.number_input("Total Dissolved Solids (ppm)", min_value=0.0, max_value=70000.0, step=100.0, key="in_Solids")
+            hardness = st.number_input("Hardness (mg/L)", min_value=0.0, max_value=500.0, step=1.0, key="in_hardness")
+            solids = st.number_input("Total Dissolved Solids (ppm)", min_value=0.0, max_value=70000.0, step=100.0, key="in_solids")
         with c2:
-            chloramines = st.number_input("Chloramines (ppm)", min_value=0.0, max_value=20.0, step=0.1, key="in_Chloramines")
+            chloramines = st.number_input("Chloramines (ppm)", min_value=0.0, max_value=20.0, step=0.1, key="in_chloramines")
             miss_sulf = st.checkbox("Simulate missing Sulfate (NaN)", key="in_miss_sulf")
-            sulfate = st.number_input("Sulfate (mg/L)", min_value=0.0, max_value=600.0, step=1.0, key="in_Sulfate", disabled=miss_sulf)
-            conductivity = st.number_input("Conductivity (uS/cm)", min_value=0.0, max_value=1000.0, step=5.0, key="in_Conductivity")
+            sulfate = st.number_input("Sulfate (mg/L)", min_value=0.0, max_value=600.0, step=1.0, key="in_sulfate", disabled=miss_sulf)
+            conductivity = st.number_input("Conductivity (uS/cm)", min_value=0.0, max_value=1000.0, step=5.0, key="in_conductivity")
         with c3:
-            organic_carbon = st.number_input("Organic Carbon (ppm)", min_value=0.0, max_value=40.0, step=0.1, key="in_Organic_carbon")
-            trihalomethanes = st.number_input("Trihalomethanes (ug/L)", min_value=0.0, max_value=150.0, step=0.5, key="in_Trihalomethanes")
-            turbidity = st.number_input("Turbidity (NTU)", min_value=0.0, max_value=10.0, step=0.1, key="in_Turbidity")
+            organic_carbon = st.number_input("Organic Carbon (ppm)", min_value=0.0, max_value=40.0, step=0.1, key="in_organic_carbon")
+            trihalomethanes = st.number_input("Trihalomethanes (ug/L)", min_value=0.0, max_value=150.0, step=0.5, key="in_trihalomethanes")
+            turbidity = st.number_input("Turbidity (NTU)", min_value=0.0, max_value=10.0, step=0.1, key="in_turbidity")
 
         submitted = st.form_submit_button("Run Potability Screening", type="primary", use_container_width=True)
 
@@ -758,14 +763,14 @@ def render_predictor():
             [
                 {
                     "ph": np.nan if miss_ph else ph,
-                    "Hardness": hardness,
-                    "Solids": solids,
-                    "Chloramines": chloramines,
-                    "Sulfate": np.nan if miss_sulf else sulfate,
-                    "Conductivity": conductivity,
-                    "Organic_carbon": organic_carbon,
-                    "Trihalomethanes": trihalomethanes,
-                    "Turbidity": turbidity,
+                    "hardness": hardness,
+                    "solids": solids,
+                    "chloramines": chloramines,
+                    "sulfate": np.nan if miss_sulf else sulfate,
+                    "conductivity": conductivity,
+                    "organic_carbon": organic_carbon,
+                    "trihalomethanes": trihalomethanes,
+                    "turbidity": turbidity,
                 }
             ]
         )
