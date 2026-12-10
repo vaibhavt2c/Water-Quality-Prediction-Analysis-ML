@@ -1,4 +1,4 @@
-```python
+python
 """
 AquaScreen — Water Quality Prediction and Analysis
 Premium white-and-blue Streamlit web application with custom vector SVG icons,
@@ -874,4 +874,3 @@ elif st.session_state["page"] == "Model Benchmarks":
     render_insights()
 else:
     render_safety()
-```
