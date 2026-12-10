@@ -22,7 +22,7 @@ from sklearn.svm import SVC
 st.set_page_config(
     page_title="AquaScreen | Water Quality Prediction & Analysis",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
 # -----------------------------------------------------------------------------
@@ -76,9 +76,16 @@ st.markdown(
         background-color: var(--white);
     }
 
-    section[data-testid="stSidebar"] {
-        background-color: var(--ice-bg);
-        border-right: 1px solid var(--blue-100);
+    section[data-testid="stSidebar"],
+    [data-testid="collapsedControl"],
+    [data-testid="stSidebarCollapsedControl"] {
+        display: none !important;
+    }
+
+    .topbar-divider {
+        height: 1px;
+        background: linear-gradient(90deg, var(--blue-100), #e2e8f0, var(--blue-100));
+        margin: 0.75rem 0 1.4rem 0;
     }
 
     #MainMenu {visibility: hidden;}
@@ -578,7 +585,11 @@ def go_to(page_name: str):
     st.session_state["page"] = page_name
 
 
-with st.sidebar:
+# -----------------------------------------------------------------------------
+# Top Navigation Bar (No Sidebar)
+# -----------------------------------------------------------------------------
+brand_col, nav1, nav2, nav3, nav4 = st.columns([2.2, 1.0, 1.35, 1.35, 1.45], vertical_alignment="center")
+with brand_col:
     st.markdown(
         f"""
         <div class="brand-lockup">
@@ -591,29 +602,16 @@ with st.sidebar:
         """,
         unsafe_allow_html=True,
     )
-    st.divider()
-    selected = st.radio(
-        "Navigation",
-        PAGES,
-        index=PAGES.index(st.session_state["page"]),
-        label_visibility="collapsed",
-    )
-    if selected != st.session_state["page"]:
-        st.session_state["page"] = selected
-        st.rerun()
 
-    st.divider()
-    status_label = "Pipeline Ready" if load_model() is not None else "Model File Pending"
-    st.markdown(
-        f"""
-        <div class="status-pill">
-            <span class="status-dot"></span>
-            <span>{status_label}</span>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    st.caption("Source: water_potability.csv (3,276 samples)")
+for col, page_label in zip([nav1, nav2, nav3, nav4], PAGES):
+    with col:
+        btn_type = "primary" if st.session_state["page"] == page_label else "secondary"
+        if st.button(page_label, key=f"nav_{page_label}", type=btn_type, use_container_width=True):
+            if st.session_state["page"] != page_label:
+                st.session_state["page"] = page_label
+                st.rerun()
+
+st.markdown('<div class="topbar-divider"></div>', unsafe_allow_html=True)
 
 
 # =============================================================================
