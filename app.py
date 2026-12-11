@@ -19,9 +19,11 @@ st.set_page_config(
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "best_water_potability_model.joblib"
 DATA_PATH = BASE_DIR / "water_potability.csv"
+# Exact column names expected by the supplied trained pipeline (case-sensitive).
+# The UI labels remain human-readable, but prediction DataFrames use these names.
 FEATURE_COLS = [
-    "ph", "Hardness", "Solids", "Chloramines", "Sulfate",
-    "Conductivity", "Organic_carbon", "Trihalomethanes", "Turbidity",
+    "ph", "hardness", "solids", "chloramines", "sulfate",
+    "conductivity", "organic_carbon", "trihalomethanes", "turbidity",
 ]
 
 BENCHMARK_DF = pd.DataFrame([
@@ -98,6 +100,12 @@ div[data-testid="stNumberInput"] input{border-radius:10px}
 def section(kicker, title):
     st.markdown(f'<div class="section-kicker">{kicker}</div><div class="section-title">{title}</div>', unsafe_allow_html=True)
 
+
+def go_to_analysis():
+    # Streamlit executes button callbacks before rerunning the script, so this
+    # safely updates the radio widget's state before it is instantiated again.
+    st.session_state["nav_page"] = "Water Analysis"
+
 def load_assets():
     model = None
     data = None
@@ -173,9 +181,7 @@ if page == "Overview":
     for col,no,title,desc in steps:
         with col: st.markdown(f'<div class="step"><span class="stepno">{no}</span><h4>{title}</h4><p>{desc}</p></div>',unsafe_allow_html=True)
     st.markdown('<div class="notice"><b>Important:</b> AquaScreen is an educational and preliminary screening tool. A model prediction cannot establish that water is safe to drink or replace accredited laboratory testing and applicable public-health guidance.</div>',unsafe_allow_html=True)
-    if st.button("Start water analysis →", type="primary"):
-        st.session_state["nav_page"] = "Water Analysis"
-        st.rerun()
+    st.button("Start water analysis →", type="primary", on_click=go_to_analysis)
 
 # ---------- Water analysis ----------
 elif page == "Water Analysis":
@@ -186,16 +192,16 @@ elif page == "Water Analysis":
         if model_error: st.code(model_error)
     else:
         defaults = {
-            "ph": 7.0, "Hardness": 196.0, "Solids": 22000.0,
-            "Chloramines": 7.0, "Sulfate": 333.0, "Conductivity": 425.0,
-            "Organic_carbon": 14.0, "Trihalomethanes": 66.0, "Turbidity": 4.0,
+            "ph": 7.0, "hardness": 196.0, "solids": 22000.0,
+            "chloramines": 7.0, "sulfate": 333.0, "conductivity": 425.0,
+            "organic_carbon": 14.0, "trihalomethanes": 66.0, "turbidity": 4.0,
         }
         labels = {
-            "ph":"pH","Hardness":"Hardness","Solids":"Total dissolved solids",
-            "Chloramines":"Chloramines","Sulfate":"Sulfate","Conductivity":"Conductivity",
-            "Organic_carbon":"Organic carbon","Trihalomethanes":"Trihalomethanes","Turbidity":"Turbidity",
+            "ph":"pH", "hardness":"Hardness", "solids":"Total dissolved solids",
+            "chloramines":"Chloramines", "sulfate":"Sulfate", "conductivity":"Conductivity",
+            "organic_carbon":"Organic carbon", "trihalomethanes":"Trihalomethanes", "turbidity":"Turbidity",
         }
-        units = {"ph":"","Hardness":"mg/L","Solids":"ppm","Chloramines":"mg/L","Sulfate":"mg/L","Conductivity":"μS/cm","Organic_carbon":"mg/L","Trihalomethanes":"μg/L","Turbidity":"NTU"}
+        units = {"ph":"", "hardness":"mg/L", "solids":"ppm", "chloramines":"mg/L", "sulfate":"mg/L", "conductivity":"μS/cm", "organic_carbon":"mg/L", "trihalomethanes":"μg/L", "turbidity":"NTU"}
         values={}
         left,right=st.columns(2)
         for i,feature in enumerate(FEATURE_COLS):
