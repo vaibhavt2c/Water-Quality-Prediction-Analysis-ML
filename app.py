@@ -1,271 +1,875 @@
+"""
+AquaScreen — Water Quality Prediction and Analysis
+Premium white-and-blue Streamlit web application with custom vector SVG icons,
+smooth hover micro-interactions, interactive potability screening, and benchmarks.
+"""
+
 from pathlib import Path
-import warnings
+import json
 import joblib
 import numpy as np
 import pandas as pd
 import streamlit as st
 
-# AquaScreen — responsive water-quality screening dashboard.
-# Keeps the supplied trained model, dataset schema, benchmark values and
-# feature-importance values. Prediction output is a screening estimate only.
-
+# -----------------------------------------------------------------------------
+# Page Configuration (Zero Emojis)
+# -----------------------------------------------------------------------------
 st.set_page_config(
-    page_title="AquaScreen | Water Quality Intelligence",
-    page_icon="💧",
+    page_title="AquaScreen | Water Quality Prediction & Analysis",
     layout="wide",
-    initial_sidebar_state="collapsed",
+    initial_sidebar_state="expanded",
 )
 
-BASE_DIR = Path(__file__).resolve().parent
-MODEL_PATH = BASE_DIR / "best_water_potability_model.joblib"
-DATA_PATH = BASE_DIR / "water_potability.csv"
-# Exact column names expected by the supplied trained pipeline (case-sensitive).
-# The UI labels remain human-readable, but prediction DataFrames use these names.
-FEATURE_COLS = [
-    "ph", "hardness", "solids", "chloramines", "sulfate",
-    "conductivity", "organic_carbon", "trihalomethanes", "turbidity",
-]
+# -----------------------------------------------------------------------------
+# Inline Vector SVG Icon Library (Crisp 2px Stroke, Theme-Adaptive)
+# -----------------------------------------------------------------------------
+ICONS = {
+    "droplet": """<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>""",
+    "flask": """<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.31"/><path d="M14 9.3V1.99"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/><path d="M5.52 16h12.96"/></svg>""",
+    "chart": """<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>""",
+    "shield": """<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>""",
+    "layers": """<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>""",
+    "sliders": """<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>""",
+    "cpu": """<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>""",
+    "database": """<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>""",
+    "activity": """<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>""",
+    "check": """<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>""",
+    "alert": """<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>""",
+    "arrow": """<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>""",
+}
 
-BENCHMARK_DF = pd.DataFrame([
-    {"Model": "SVM (RBF)", "CV ROC-AUC (%)": 70.36, "Test Acc (%)": 62.20, "Test F1 (%)": 51.18, "Precision (%)": 51.59, "Recall (%)": 50.78, "False Positives": "122 / 400"},
-    {"Model": "Extra Trees", "CV ROC-AUC (%)": 70.14, "Test Acc (%)": 66.77, "Test F1 (%)": 45.50, "Precision (%)": 63.19, "Recall (%)": 35.55, "False Positives": "53 / 400"},
-    {"Model": "Random Forest", "CV ROC-AUC (%)": 69.28, "Test Acc (%)": 63.87, "Test F1 (%)": 48.59, "Precision (%)": 54.63, "Recall (%)": 43.75, "False Positives": "93 / 400"},
-    {"Model": "HistGradientBoosting", "CV ROC-AUC (%)": 66.90, "Test Acc (%)": 63.87, "Test F1 (%)": 50.73, "Precision (%)": 54.22, "Recall (%)": 47.66, "False Positives": "103 / 400"},
-    {"Model": "KNN (k=15)", "CV ROC-AUC (%)": 66.10, "Test Acc (%)": 62.04, "Test F1 (%)": 33.24, "Precision (%)": 52.99, "Recall (%)": 24.22, "False Positives": "55 / 400"},
-    {"Model": "Logistic Regression", "CV ROC-AUC (%)": 47.68, "Test Acc (%)": 52.44, "Test F1 (%)": 46.58, "Precision (%)": 41.46, "Recall (%)": 53.12, "False Positives": "192 / 400"},
-])
+# -----------------------------------------------------------------------------
+# Premium White & Blue CSS + Smooth Icon Transitions
+# -----------------------------------------------------------------------------
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
-RF_IMPORTANCE_DF = pd.DataFrame({
-    "Feature": ["ph", "Sulfate", "Hardness", "Chloramines", "Solids", "Conductivity", "Turbidity", "Organic_carbon", "Trihalomethanes"],
-    "Importance (%)": [13.26, 12.85, 12.28, 11.58, 11.20, 10.01, 9.76, 9.55, 9.53],
-}).set_index("Feature")
+    :root {
+        --blue-950: #0a1f44;
+        --blue-900: #0f2e66;
+        --blue-700: #1d4ed8;
+        --blue-600: #2563eb;
+        --blue-500: #3b82f6;
+        --blue-100: #dbeafe;
+        --blue-50:  #eff6ff;
+        --ice-bg:   #f8fbff;
+        --white:    #ffffff;
+        --slate-900:#0f172a;
+        --slate-600:#475569;
+        --slate-500:#64748b;
+        --border:   #e2e8f0;
+    }
 
-# ---------- Premium responsive theme ----------
-st.markdown(r"""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap');
-:root{--navy:#102b50;--blue:#2563eb;--blue2:#3b82f6;--pale:#eff6ff;--ink:#14243a;--muted:#66758b;--line:#e4ebf4;--bg:#f7faff}
-html,body,[class*="css"]{font-family:'DM Sans',sans-serif;color:var(--ink)}
-.stApp{background:linear-gradient(180deg,#f8fbff 0%,#fff 55%)}
-#MainMenu,footer{visibility:hidden}
-header[data-testid="stHeader"]{background:rgba(248,251,255,.85)}
-.block-container{max-width:1440px;padding:1.2rem clamp(1rem,3.5vw,3.4rem) 3rem!important}
-[data-testid="stSidebar"],[data-testid="collapsedControl"]{display:none}
-.brand{display:flex;align-items:center;gap:12px;padding:5px 0 15px}
-.brandmark{width:42px;height:42px;border-radius:14px;background:linear-gradient(145deg,#1749a5,#4b91ff);display:grid;place-items:center;color:white;box-shadow:0 8px 20px #2563eb35}
-.brandname{font:800 20px Manrope,sans-serif;color:#102b50;letter-spacing:-.7px}
-.brandtag{font-size:11px;color:#718198;margin-top:-2px;letter-spacing:.3px}
-.topline{height:1px;background:linear-gradient(90deg,#dceaff,#e8eef7,transparent);margin-bottom:25px}
-.hero{position:relative;overflow:hidden;border:1px solid #cfe0fb;border-radius:26px;padding:clamp(25px,4vw,58px);background:radial-gradient(circle at 90% 15%,#d8eaff 0,transparent 32%),linear-gradient(120deg,#fff 0%,#f1f7ff 60%,#e7f1ff 100%);box-shadow:0 18px 55px #193d6b0c}
-.eyebrow{display:inline-flex;align-items:center;gap:8px;border:1px solid #cfe0fb;background:#fff;color:#2458b4;padding:7px 12px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:1.1px;text-transform:uppercase}
-.hero h1{font:800 clamp(32px,4.5vw,58px)/1.08 Manrope,sans-serif;letter-spacing:-2px;color:#102b50;max-width:720px;margin:20px 0 14px}
-.hero h1 span{color:#2867d9}
-.hero p{font-size:clamp(14px,1.4vw,17px);line-height:1.75;color:#5b6c82;max-width:650px;margin:0}
-.hero-note{margin-top:22px;color:#56708f;font-size:12px;display:flex;align-items:center;gap:8px}
-.hero-art{position:absolute;right:5%;top:12%;width:clamp(150px,23vw,280px);height:clamp(150px,23vw,280px);border-radius:50%;background:linear-gradient(145deg,#ffffffb8,#c7e0ff88);border:1px solid #ffffff;box-shadow:inset 0 0 45px #fff,0 22px 60px #5d9cf329;display:grid;place-items:center}
-.hero-art:before,.hero-art:after{content:"";position:absolute;border:1px solid #9fc5fa88;border-radius:50%;inset:12%;transform:rotate(35deg)}
-.hero-art:after{inset:25%;transform:rotate(-35deg)}
-.drop{font-size:clamp(60px,9vw,112px);filter:drop-shadow(0 12px 14px #347ee044)}
-.section-kicker{font-size:11px;font-weight:800;letter-spacing:1.5px;color:#3672d5;text-transform:uppercase;margin:32px 0 5px}
-.section-title{font:800 25px Manrope,sans-serif;color:#102b50;letter-spacing:-.7px;margin:0 0 16px}
-.kpi{background:#fff;border:1px solid var(--line);border-radius:18px;padding:19px 20px;min-height:125px;box-shadow:0 5px 18px #173b6508;transition:all .25s ease}
-.kpi:hover,.feature:hover{transform:translateY(-4px);border-color:#a9c9fa;box-shadow:0 15px 35px #2563eb15}
-.kpi-icon{width:36px;height:36px;border-radius:11px;background:#edf4ff;color:#2563eb;display:grid;place-items:center;font-size:18px;margin-bottom:12px}
-.kpi-value{font:800 25px Manrope,sans-serif;color:#102b50}
-.kpi-label{font-weight:700;font-size:13px;color:#31445d;margin-top:2px}
-.kpi-sub{font-size:11px;color:#8190a4;margin-top:3px}
-.feature{background:#f7faff;border:1px solid #e0ebfb;border-radius:18px;padding:22px;height:100%;transition:all .25s ease}
-.feature-icon{width:42px;height:42px;border-radius:13px;background:#e9f2ff;color:#2464d4;display:grid;place-items:center;font-size:20px;margin-bottom:16px}
-.feature h3{font:700 16px Manrope,sans-serif;color:#102b50;margin:0 0 7px}
-.feature p{font-size:13px;line-height:1.65;color:#687991;margin:0}
-.step{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;height:100%}
-.stepno{font-size:11px;font-weight:800;color:#2563eb;background:#edf4ff;border-radius:20px;padding:5px 9px;display:inline-block;margin-bottom:12px}
-.step h4{font:700 14px Manrope;color:#102b50;margin:0 0 6px}
-.step p{font-size:12px;line-height:1.6;color:#718198;margin:0}
-.notice{border:1px solid #cfe0fb;border-left:4px solid #2867d9;background:#f3f8ff;border-radius:14px;padding:16px 18px;color:#536985;font-size:12px;line-height:1.65;margin:22px 0}
-div.stButton>button{border-radius:11px!important;font-weight:700!important;min-height:44px!important;transition:all .2s ease!important}
-div.stButton>button[kind="primary"]{background:linear-gradient(135deg,#1d4ed8,#3b82f6)!important;border:0!important;box-shadow:0 8px 20px #2563eb35!important}
-div.stButton>button:hover{transform:translateY(-2px)!important}
-div[data-testid="stMetric"]{background:white;border:1px solid var(--line);padding:15px;border-radius:14px}
-div[data-testid="stTabs"] button{font-weight:700}
-div[data-testid="stDataFrame"]{border:1px solid var(--line);border-radius:12px;overflow:hidden}
-div[data-testid="stNumberInput"] input{border-radius:10px}
-.footer{border-top:1px solid var(--line);margin-top:40px;padding:18px 0;color:#8a98aa;font-size:11px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
-@media(max-width:850px){.hero-art{opacity:.22;right:-4%;top:22%}.hero h1{max-width:620px}.block-container{padding-left:1rem!important;padding-right:1rem!important}}
-@media(max-width:560px){.hero{border-radius:19px;padding:25px 21px}.hero-art{width:130px;height:130px;right:-28px;top:35%;opacity:.17}.hero h1{font-size:34px;letter-spacing:-1.3px}.section-title{font-size:22px}.kpi{padding:15px;min-height:112px}.brandname{font-size:18px}}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;scroll-behavior:auto!important}}
-</style>
-""", unsafe_allow_html=True)
+    html, body, [class*="css"] {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        color: var(--slate-900);
+    }
 
-def section(kicker, title):
-    st.markdown(f'<div class="section-kicker">{kicker}</div><div class="section-title">{title}</div>', unsafe_allow_html=True)
+    .stApp {
+        background-color: var(--white);
+    }
 
+    section[data-testid="stSidebar"] {
+        background-color: var(--ice-bg);
+        border-right: 1px solid var(--blue-100);
+    }
 
-def go_to_analysis():
-    # Streamlit executes button callbacks before rerunning the script, so this
-    # safely updates the radio widget's state before it is instantiated again.
-    st.session_state["nav_page"] = "Water Analysis"
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
 
-def load_assets():
-    model = None
-    data = None
-    model_error = None
-    if MODEL_PATH.exists():
-        try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                model = joblib.load(MODEL_PATH)
-        except Exception as exc:
-            model_error = str(exc)
-    if DATA_PATH.exists():
-        try:
-            data = pd.read_csv(DATA_PATH)
-        except Exception:
-            data = None
-    return model, data, model_error
+    .block-container {
+        padding-top: 1.6rem;
+        padding-bottom: 3.5rem;
+        max-width: 1180px;
+    }
+
+    /* Sidebar Brand Header */
+    .brand-lockup {
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+        padding: 0.25rem 0 0.5rem 0;
+    }
+    .brand-mark {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #1d4ed8, #3b82f6);
+        color: #ffffff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 6px 14px rgba(37, 99, 235, 0.25);
+        transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .brand-lockup:hover .brand-mark {
+        transform: scale(1.08) rotate(-4deg);
+    }
+    .brand-name {
+        font-size: 1.1rem;
+        font-weight: 800;
+        color: var(--blue-950);
+        letter-spacing: -0.02em;
+        line-height: 1.1;
+    }
+    .brand-tag {
+        font-size: 0.74rem;
+        color: var(--slate-500);
+        font-weight: 500;
+    }
+
+    /* Status Pill in Sidebar */
+    .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.4rem 0.75rem;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        background: var(--blue-50);
+        color: var(--blue-700);
+        border: 1px solid var(--blue-100);
+    }
+    .status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+    }
+
+    /* Premium Hero Section */
+    .hero-shell {
+        background: linear-gradient(135deg, #ffffff 0%, #f0f7ff 55%, #dbeafe 100%);
+        border: 1px solid #bfdbfe;
+        border-radius: 22px;
+        padding: 3.1rem 3.2rem;
+        margin-bottom: 1.7rem;
+        position: relative;
+        overflow: hidden;
+        box-shadow: 0 18px 45px rgba(15, 46, 102, 0.07);
+    }
+    .hero-shell::after {
+        content: "";
+        position: absolute;
+        top: -80px;
+        right: -80px;
+        width: 300px;
+        height: 300px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(37, 99, 235, 0.16) 0%, rgba(37, 99, 235, 0) 70%);
+        pointer-events: none;
+    }
+    .hero-eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        background: #ffffff;
+        border: 1px solid #bfdbfe;
+        color: var(--blue-700);
+        font-size: 0.76rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        padding: 0.38rem 0.9rem;
+        border-radius: 999px;
+        margin-bottom: 1.1rem;
+        box-shadow: 0 2px 8px rgba(37, 99, 235, 0.08);
+    }
+    .hero-title {
+        font-size: 2.6rem;
+        font-weight: 800;
+        line-height: 1.14;
+        color: var(--blue-950);
+        letter-spacing: -0.025em;
+        margin: 0 0 0.9rem 0;
+        max-width: 760px;
+    }
+    .hero-title span {
+        color: var(--blue-600);
+    }
+    .hero-subtitle {
+        font-size: 1.06rem;
+        line-height: 1.65;
+        color: var(--slate-600);
+        max-width: 700px;
+        margin: 0;
+    }
+
+    /* Interactive Streamlit Buttons */
+    div.stButton > button[kind="primary"] {
+        background: linear-gradient(135deg, #1d4ed8, #2563eb);
+        color: #ffffff;
+        border: none;
+        border-radius: 10px;
+        padding: 0.62rem 1.2rem;
+        font-weight: 600;
+        box-shadow: 0 8px 20px rgba(37, 99, 235, 0.24);
+        transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
+    }
+    div.stButton > button[kind="primary"]:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 26px rgba(37, 99, 235, 0.34);
+    }
+    div.stButton > button[kind="secondary"] {
+        background: #ffffff;
+        color: var(--blue-700);
+        border: 1.5px solid #bfdbfe;
+        border-radius: 10px;
+        padding: 0.62rem 1.2rem;
+        font-weight: 600;
+        transition: all 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    div.stButton > button[kind="secondary"]:hover {
+        background: var(--blue-50);
+        border-color: var(--blue-600);
+        transform: translateY(-2px);
+    }
+
+    /* Section Headings */
+    .section-kicker {
+        font-size: 0.74rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--blue-600);
+        margin: 2rem 0 0.2rem 0;
+    }
+    .section-title {
+        font-size: 1.4rem;
+        font-weight: 800;
+        color: var(--blue-950);
+        letter-spacing: -0.015em;
+        margin: 0 0 1rem 0;
+    }
+
+    /* Reusable Smooth Icon Badge */
+    .icon-badge {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: var(--blue-50);
+        color: var(--blue-700);
+        border: 1px solid var(--blue-100);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 0.85rem;
+        transition:
+            background-color 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+            color 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+            transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+            box-shadow 0.32s ease;
+    }
+
+    /* KPI Cards with Smooth Icon Interaction */
+    .kpi-card {
+        background: var(--white);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 1.35rem 1.4rem;
+        height: 100%;
+        box-shadow: 0 4px 16px rgba(15, 46, 102, 0.03);
+        transition:
+            transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+            border-color 0.32s ease,
+            box-shadow 0.32s ease;
+    }
+    .kpi-card:hover {
+        transform: translateY(-5px);
+        border-color: var(--blue-500);
+        box-shadow: 0 16px 32px rgba(37, 99, 235, 0.12);
+    }
+    .kpi-card:hover .icon-badge {
+        background: var(--blue-700);
+        color: #ffffff;
+        border-color: var(--blue-700);
+        transform: scale(1.08) rotate(-4deg);
+        box-shadow: 0 8px 18px rgba(29, 78, 216, 0.28);
+    }
+    .kpi-value {
+        font-size: 1.9rem;
+        font-weight: 800;
+        color: var(--blue-950);
+        letter-spacing: -0.02em;
+        line-height: 1.1;
+    }
+    .kpi-label {
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: var(--slate-900);
+        margin-top: 0.35rem;
+    }
+    .kpi-sub {
+        font-size: 0.78rem;
+        color: var(--slate-500);
+        margin-top: 0.2rem;
+    }
+
+    /* Capability Cards */
+    .feature-card {
+        background: var(--ice-bg);
+        border: 1px solid var(--blue-100);
+        border-radius: 16px;
+        padding: 1.55rem 1.5rem;
+        height: 100%;
+        transition:
+            transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+            background-color 0.32s ease,
+            border-color 0.32s ease,
+            box-shadow 0.32s ease;
+    }
+    .feature-card:hover {
+        background: var(--white);
+        transform: translateY(-5px);
+        border-color: var(--blue-600);
+        box-shadow: 0 18px 36px rgba(37, 99, 235, 0.11);
+    }
+    .feature-card:hover .icon-badge {
+        background: var(--blue-600);
+        color: #ffffff;
+        border-color: var(--blue-600);
+        transform: scale(1.1) translateY(-2px);
+        box-shadow: 0 10px 20px rgba(37, 99, 235, 0.28);
+    }
+    .feature-title {
+        font-size: 1.05rem;
+        font-weight: 700;
+        color: var(--blue-950);
+        margin-bottom: 0.45rem;
+    }
+    .feature-desc {
+        font-size: 0.9rem;
+        line-height: 1.6;
+        color: var(--slate-600);
+        margin: 0;
+    }
+
+    /* Pipeline Step Cards with Interactive Arrow Motion */
+    .step-card {
+        background: var(--white);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 1.35rem 1.35rem;
+        height: 100%;
+        transition:
+            transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+            border-color 0.32s ease,
+            box-shadow 0.32s ease;
+    }
+    .step-card:hover {
+        transform: translateY(-4px);
+        border-color: var(--blue-500);
+        box-shadow: 0 14px 28px rgba(37, 99, 235, 0.10);
+    }
+    .step-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 0.85rem;
+    }
+    .step-num {
+        font-size: 0.74rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--blue-700);
+        background: var(--blue-50);
+        border: 1px solid var(--blue-100);
+        padding: 0.25rem 0.65rem;
+        border-radius: 999px;
+        transition: background-color 0.3s ease, color 0.3s ease;
+    }
+    .step-arrow {
+        color: var(--blue-500);
+        display: inline-flex;
+        transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), color 0.3s ease;
+    }
+    .step-card:hover .step-num {
+        background: var(--blue-700);
+        color: #ffffff;
+        border-color: var(--blue-700);
+    }
+    .step-card:hover .step-arrow {
+        transform: translateX(5px);
+        color: var(--blue-700);
+    }
+    .step-title {
+        font-size: 0.98rem;
+        font-weight: 700;
+        color: var(--blue-950);
+        margin-bottom: 0.35rem;
+    }
+    .step-text {
+        font-size: 0.85rem;
+        line-height: 1.55;
+        color: var(--slate-600);
+        margin: 0;
+    }
+
+    /* Safety Notice Banner (Clean White & Sapphire) */
+    .safety-card {
+        display: flex;
+        align-items: flex-start;
+        gap: 1rem;
+        background: var(--ice-bg);
+        border: 1px solid #bfdbfe;
+        border-left: 4px solid var(--blue-700);
+        border-radius: 14px;
+        padding: 1.25rem 1.45rem;
+        margin-top: 2rem;
+    }
+    .safety-icon {
+        color: var(--blue-700);
+        flex-shrink: 0;
+        margin-top: 2px;
+    }
+    .safety-title {
+        font-size: 0.96rem;
+        font-weight: 700;
+        color: var(--blue-950);
+        margin: 0 0 0.3rem 0;
+    }
+    .safety-body {
+        font-size: 0.88rem;
+        line-height: 1.6;
+        color: var(--slate-600);
+        margin: 0;
+    }
+
+    /* Prediction Output Cards */
+    .result-potable {
+        display: flex;
+        align-items: flex-start;
+        gap: 1rem;
+        background: #eff6ff;
+        border: 1px solid #93c5fd;
+        border-left: 5px solid #1d4ed8;
+        border-radius: 14px;
+        padding: 1.35rem 1.55rem;
+        margin-top: 1rem;
+    }
+    .result-nonpotable {
+        display: flex;
+        align-items: flex-start;
+        gap: 1rem;
+        background: #f8fafc;
+        border: 1px solid #cbd5e1;
+        border-left: 5px solid #0f2e66;
+        border-radius: 14px;
+        padding: 1.35rem 1.55rem;
+        margin-top: 1rem;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+# -----------------------------------------------------------------------------
+# Data & Model Loaders
+# -----------------------------------------------------------------------------
+MODEL_PATH = Path("saved_models/best_water_potability_model.joblib")
+META_PATH = Path("saved_models/model_metadata.json")
+DATA_PATH = Path("water_potability.csv")
+
+BENCHMARK_DF = pd.DataFrame(
+    [
+        {"Model": "SVM (RBF)", "CV ROC-AUC (%)": 70.36, "Test Acc (%)": 62.20, "Test F1 (%)": 51.18, "Precision (%)": 51.59, "Recall (%)": 50.78, "False Positives": "122 / 400"},
+        {"Model": "Extra Trees", "CV ROC-AUC (%)": 70.14, "Test Acc (%)": 66.77, "Test F1 (%)": 45.50, "Precision (%)": 63.19, "Recall (%)": 35.55, "False Positives": "53 / 400"},
+        {"Model": "Random Forest", "CV ROC-AUC (%)": 69.28, "Test Acc (%)": 63.87, "Test F1 (%)": 48.59, "Precision (%)": 54.63, "Recall (%)": 43.75, "False Positives": "93 / 400"},
+        {"Model": "HistGradientBoosting", "CV ROC-AUC (%)": 66.90, "Test Acc (%)": 63.87, "Test F1 (%)": 50.73, "Precision (%)": 54.22, "Recall (%)": 47.66, "False Positives": "103 / 400"},
+        {"Model": "KNN (k=15)", "CV ROC-AUC (%)": 66.10, "Test Acc (%)": 62.04, "Test F1 (%)": 33.24, "Precision (%)": 52.99, "Recall (%)": 24.22, "False Positives": "55 / 400"},
+        {"Model": "Logistic Regression", "CV ROC-AUC (%)": 47.68, "Test Acc (%)": 52.44, "Test F1 (%)": 46.58, "Precision (%)": 41.46, "Recall (%)": 53.12, "False Positives": "192 / 400"},
+    ]
+)
+
+RF_IMPORTANCE_DF = pd.DataFrame(
+    {
+        "Feature": ["ph", "Sulfate", "Hardness", "Chloramines", "Solids", "Conductivity", "Turbidity", "Organic_carbon", "Trihalomethanes"],
+        "Importance (%)": [13.26, 12.85, 12.28, 11.58, 11.20, 10.01, 9.76, 9.55, 9.53],
+    }
+).set_index("Feature")
+
 
 @st.cache_resource
-def cached_assets():
-    return load_assets()
+def load_model():
+    if MODEL_PATH.exists():
+        return joblib.load(MODEL_PATH)
+    return None
 
-model, data, model_error = cached_assets()
-model_name = "Model unavailable"
-if model is not None:
-    final_estimator = model.steps[-1][1] if hasattr(model, "steps") else model
-    model_name = type(final_estimator).__name__.replace("Classifier", "")
-dataset_rows = len(data) if data is not None else 0
-dataset_features = len(FEATURE_COLS)
 
-# ---------- Header and navigation ----------
-h1, h2 = st.columns([1.2, 2.8], vertical_alignment="center")
-with h1:
-    st.markdown('<div class="brand"><div class="brandmark">◈</div><div><div class="brandname">AquaScreen</div><div class="brandtag">WATER QUALITY INTELLIGENCE</div></div></div>', unsafe_allow_html=True)
-with h2:
-    page = st.radio("Main navigation", ["Overview", "Water Analysis", "Model Performance", "About"], horizontal=True, label_visibility="collapsed", key="nav_page")
-st.markdown('<div class="topline"></div>', unsafe_allow_html=True)
+@st.cache_data
+def load_metadata():
+    if META_PATH.exists():
+        return json.loads(META_PATH.read_text(encoding="utf-8"))
+    return None
 
-# ---------- Overview ----------
-if page == "Overview":
-    st.markdown("""
-    <div class="hero">
-      <div class="hero-art"><div class="drop">💧</div></div>
-      <div class="eyebrow">● &nbsp; DATA-DRIVEN WATER SCREENING</div>
-      <h1>Understand your water.<br><span>Make informed decisions.</span></h1>
-      <p>Explore water-quality parameters and screen a sample for predicted potability using a machine-learning model. Clear insights, transparent model information, and a simple analysis workflow.</p>
-      <div class="hero-note">◈ &nbsp; Nine water-quality indicators &nbsp; · &nbsp; Instant model-based screening</div>
-    </div>
-    """, unsafe_allow_html=True)
-    section("AT A GLANCE", "A clear view of the analysis")
-    c1,c2,c3,c4 = st.columns(4)
-    metrics = [
-        (c1,"▦",f"{dataset_rows:,}" if dataset_rows else "—","Dataset records","Rows available in the supplied dataset"),
-        (c2,"⌁",str(dataset_features),"Water indicators","Input parameters used by the model"),
-        (c3,"◉",model_name,"Loaded estimator","Detected from the supplied model file"),
-        (c4,"↗","6","Benchmarked models","Comparison results supplied with the project"),
+
+@st.cache_data
+def load_dataset():
+    if DATA_PATH.exists():
+        return pd.read_csv(DATA_PATH)
+    return None
+
+
+# -----------------------------------------------------------------------------
+# Navigation State & Clean White/Blue Sidebar
+# -----------------------------------------------------------------------------
+PAGES = ["Overview", "Potability Predictor", "Model Benchmarks", "Methodology & Safety"]
+if "page" not in st.session_state:
+    st.session_state["page"] = "Overview"
+
+
+def go_to(page_name: str):
+    st.session_state["page"] = page_name
+
+
+with st.sidebar:
+    st.markdown(
+        f"""
+        <div class="brand-lockup">
+            <div class="brand-mark">{ICONS['droplet']}</div>
+            <div>
+                <div class="brand-name">AquaScreen</div>
+                <div class="brand-tag">Water Quality Intelligence</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.divider()
+    selected = st.radio(
+        "Navigation",
+        PAGES,
+        index=PAGES.index(st.session_state["page"]),
+        label_visibility="collapsed",
+    )
+    if selected != st.session_state["page"]:
+        st.session_state["page"] = selected
+        st.rerun()
+
+    st.divider()
+    status_label = "Pipeline Ready" if MODEL_PATH.exists() else "Model File Pending"
+    st.markdown(
+        f"""
+        <div class="status-pill">
+            <span class="status-dot"></span>
+            <span>{status_label}</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.caption("Source: water_potability.csv (3,276 samples)")
+
+
+# =============================================================================
+# PAGE 1: PREMIUM WHITE & BLUE LANDING PAGE
+# =============================================================================
+def render_home():
+    # Hero Banner
+    st.markdown(
+        f"""
+        <div class="hero-shell">
+            <div class="hero-eyebrow">{ICONS['droplet']} Machine Learning Screening Platform &bull; VOIS Major Project</div>
+            <h1 class="hero-title">Water Quality <span>Prediction &amp; Analysis</span></h1>
+            <p class="hero-subtitle">
+                Evaluate drinking-water potability across nine physicochemical measurements using a leak-free
+                scikit-learn pipeline—combining automated median imputation, six-model cross-validation,
+                and transparent safety diagnostics.
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # Primary & Secondary Actions
+    cta1, cta2, _ = st.columns([1.35, 1.35, 2.3])
+    with cta1:
+        if st.button("Launch Potability Predictor", type="primary", use_container_width=True):
+            go_to("Potability Predictor")
+            st.rerun()
+    with cta2:
+        if st.button("View Model Benchmarks", type="secondary", use_container_width=True):
+            go_to("Model Benchmarks")
+            st.rerun()
+
+    # Key Metrics Strip
+    st.markdown('<div class="section-kicker">Dataset &amp; Evaluation</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Project Metrics at a Glance</div>', unsafe_allow_html=True)
+
+    k1, k2, k3, k4 = st.columns(4)
+    kpis = [
+        ("database", "3,276", "Water Samples", "9 numeric features, 0 duplicates"),
+        ("sliders", "38.61%", "Incomplete Rows", "Handled via train-only imputation"),
+        ("activity", "70.36%", "Top CV ROC-AUC", "Class-balanced RBF SVM pipeline"),
+        ("shield", "66.77%", "Top Test Accuracy", "Extra Trees, 53/400 False Positives"),
     ]
-    for col,ico,val,label,sub in metrics:
+    for col, (icon_key, val, label, sub) in zip([k1, k2, k3, k4], kpis):
         with col:
-            st.markdown(f'<div class="kpi"><div class="kpi-icon">{ico}</div><div class="kpi-value">{val}</div><div class="kpi-label">{label}</div><div class="kpi-sub">{sub}</div></div>',unsafe_allow_html=True)
-    section("BUILT FOR CLARITY", "Everything you need to screen a sample")
-    f1,f2,f3 = st.columns(3)
+            st.markdown(
+                f"""
+                <div class="kpi-card">
+                    <div class="icon-badge">{ICONS[icon_key]}</div>
+                    <div class="kpi-value">{val}</div>
+                    <div class="kpi-label">{label}</div>
+                    <div class="kpi-sub">{sub}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+    # Core Capabilities
+    st.markdown('<div class="section-kicker">Capabilities</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Built for Clear Analysis &amp; Screening</div>', unsafe_allow_html=True)
+
+    f1, f2, f3 = st.columns(3)
     features = [
-        (f1,"⌁","Interactive screening","Enter nine water-quality measurements and receive the trained model’s potability estimate."),
-        (f2,"▥","Model benchmarking","Review the supplied benchmark table across accuracy, F1, precision, recall and ROC-AUC."),
-        (f3,"◫","Parameter insights","Explore the project’s supplied feature-importance profile and dataset characteristics."),
+        (
+            "flask",
+            "Live Physicochemical Screening",
+            "Test individual water profiles across pH, Hardness, Solids, Chloramines, Sulfate, Conductivity, Organic Carbon, Trihalomethanes, and Turbidity—including missing-value presets.",
+        ),
+        (
+            "chart",
+            "Six-Model Benchmark Explorer",
+            "Compare SVM, Extra Trees, Random Forest, HistGradientBoosting, KNN, and Logistic Regression side by side on ROC-AUC, F1-score, precision, recall, and false positives.",
+        ),
+        (
+            "shield",
+            "Transparent Safety Diagnostics",
+            "Inspect where models succeed and where they fall short, highlighting why physicochemical ML supports early prioritization rather than laboratory certification.",
+        ),
     ]
-    for col,ico,title,desc in features:
-        with col: st.markdown(f'<div class="feature"><div class="feature-icon">{ico}</div><h3>{title}</h3><p>{desc}</p></div>',unsafe_allow_html=True)
-    section("THE WORKFLOW", "From measurements to an interpretable result")
-    s1,s2,s3,s4 = st.columns(4)
-    steps=[(s1,"01","Enter values","Provide measurements for the nine model input parameters."),(s2,"02","Prepare data","The saved pipeline applies its bundled preprocessing steps."),(s3,"03","Run prediction","The trained estimator evaluates the supplied sample."),(s4,"04","Review result","Read the screening estimate and its probability, when available.")]
-    for col,no,title,desc in steps:
-        with col: st.markdown(f'<div class="step"><span class="stepno">{no}</span><h4>{title}</h4><p>{desc}</p></div>',unsafe_allow_html=True)
-    st.markdown('<div class="notice"><b>Important:</b> AquaScreen is an educational and preliminary screening tool. A model prediction cannot establish that water is safe to drink or replace accredited laboratory testing and applicable public-health guidance.</div>',unsafe_allow_html=True)
-    st.button("Start water analysis →", type="primary", on_click=go_to_analysis)
+    for col, (icon_key, title, desc) in zip([f1, f2, f3], features):
+        with col:
+            st.markdown(
+                f"""
+                <div class="feature-card">
+                    <div class="icon-badge">{ICONS[icon_key]}</div>
+                    <div class="feature-title">{title}</div>
+                    <p class="feature-desc">{desc}</p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
-# ---------- Water analysis ----------
-elif page == "Water Analysis":
-    section("INTERACTIVE SCREENING", "Enter water-quality measurements")
-    st.caption("Enter measured values in the units used by the source dataset. Missing values can be left blank; the saved model pipeline may impute them if its preprocessing supports that.")
+    # Workflow Steps
+    st.markdown('<div class="section-kicker">Architecture</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Leak-Free Machine Learning Workflow</div>', unsafe_allow_html=True)
+
+    s1, s2, s3, s4 = st.columns(4)
+    steps = [
+        ("STEP 01", "Stratified Split", "80/20 split (2,620 train / 656 test) preserving the 60.99% / 39.01% class ratio."),
+        ("STEP 02", "Pipeline Cleaning", "Median imputation and z-score scaling fit strictly inside each training fold."),
+        ("STEP 03", "Cross-Validation", "5-fold Stratified CV benchmarking six classifiers on imbalance-aware metrics."),
+        ("STEP 04", "Saved Inference", "Top pipeline exported via joblib for repeatable screening on new water profiles."),
+    ]
+    for col, (num, title, text) in zip([s1, s2, s3, s4], steps):
+        with col:
+            st.markdown(
+                f"""
+                <div class="step-card">
+                    <div class="step-top">
+                        <span class="step-num">{num}</span>
+                        <span class="step-arrow">{ICONS['arrow']}</span>
+                    </div>
+                    <div class="step-title">{title}</div>
+                    <p class="step-text">{text}</p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+    # Safety Notice
+    st.markdown(
+        f"""
+        <div class="safety-card">
+            <div class="safety-icon">{ICONS['alert']}</div>
+            <div>
+                <div class="safety-title">Laboratory Safety Boundary</div>
+                <p class="safety-body">
+                    Predictions in AquaScreen are for educational and early-screening purposes only.
+                    This dataset covers nine physicochemical indicators and excludes biological pathogens
+                    (<em>E. coli</em>, fecal coliforms, viruses), heavy metals (lead, arsenic), and nitrates.
+                    Certified laboratory testing is always required before declaring water safe to drink.
+                </p>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+# =============================================================================
+# PAGE 2: LIVE POTABILITY PREDICTOR
+# =============================================================================
+def render_predictor():
+    st.markdown('<div class="section-kicker">Inference</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Live Water Potability Screening</div>', unsafe_allow_html=True)
+    st.write("Enter nine physicochemical water measurements below—or select a preset—to evaluate a sample using the saved scikit-learn pipeline.")
+
+    model = load_model()
     if model is None:
-        st.error("The trained model could not be loaded. Check that best_water_potability_model.joblib is in the same folder as app.py.")
-        if model_error: st.code(model_error)
-    else:
-        defaults = {
-            "ph": 7.0, "hardness": 196.0, "solids": 22000.0,
-            "chloramines": 7.0, "sulfate": 333.0, "conductivity": 425.0,
-            "organic_carbon": 14.0, "trihalomethanes": 66.0, "turbidity": 4.0,
-        }
-        labels = {
-            "ph":"pH", "hardness":"Hardness", "solids":"Total dissolved solids",
-            "chloramines":"Chloramines", "sulfate":"Sulfate", "conductivity":"Conductivity",
-            "organic_carbon":"Organic carbon", "trihalomethanes":"Trihalomethanes", "turbidity":"Turbidity",
-        }
-        units = {"ph":"", "hardness":"mg/L", "solids":"ppm", "chloramines":"mg/L", "sulfate":"mg/L", "conductivity":"μS/cm", "organic_carbon":"mg/L", "trihalomethanes":"μg/L", "turbidity":"NTU"}
-        values={}
-        left,right=st.columns(2)
-        for i,feature in enumerate(FEATURE_COLS):
-            with (left if i%2==0 else right):
-                values[feature]=st.number_input(
-                    f"{labels[feature]}"+(f" ({units[feature]})" if units[feature] else ""),
-                    min_value=0.0, value=float(defaults[feature]), step=0.1,
-                    format="%.3f", key=f"input_{feature}"
-                )
-        if st.button("Analyze water sample",type="primary",use_container_width=True):
-            try:
-                sample=pd.DataFrame([[values[c] for c in FEATURE_COLS]],columns=FEATURE_COLS)
-                prediction=int(model.predict(sample)[0])
-                probability=None
-                if hasattr(model,"predict_proba"):
-                    probs=model.predict_proba(sample)[0]
-                    classes=list(getattr(model,"classes_",[]))
-                    if len(classes)==len(probs) and 1 in classes:
-                        probability=float(probs[classes.index(1)])
-                    elif len(probs)>1:
-                        probability=float(probs[-1])
-                st.session_state["last_prediction"]={"prediction":prediction,"probability":probability,"values":values}
-            except Exception as exc:
-                st.error(f"Prediction failed: {exc}")
-        result=st.session_state.get("last_prediction")
-        if result:
-            st.divider()
-            if result["prediction"]==1:
-                st.success("Model result: Predicted potable")
-                st.markdown("The model classified this sample as **potable (class 1)**.")
-            else:
-                st.warning("Model result: Predicted non-potable")
-                st.markdown("The model classified this sample as **non-potable (class 0)**.")
-            if result["probability"] is not None:
-                st.metric("Model-estimated probability of potable class",f"{result['probability']:.1%}")
-            st.caption("This is a model estimate, not a measured probability of safety. Confirm with laboratory testing before drinking.")
-            st.dataframe(pd.DataFrame([result["values"]]),use_container_width=True,hide_index=True)
+        st.info(
+            f"Saved model not found at `{MODEL_PATH}`. Place `saved_models/best_water_potability_model.joblib` "
+            "in your project directory (or run `water_quality_prediction.ipynb` first)."
+        )
+        return
 
-# ---------- Model performance ----------
-elif page == "Model Performance":
-    section("MODEL EVALUATION", "Benchmark comparison")
-    st.caption("The figures below are the benchmark values supplied in the original project. They are displayed as provided and are not recalculated by this app.")
-    st.dataframe(BENCHMARK_DF,use_container_width=True,hide_index=True)
-    st.subheader("Test accuracy by model")
-    st.bar_chart(BENCHMARK_DF.set_index("Model")[["Test Acc (%)"]],horizontal=True)
-    st.subheader("Supplied Random Forest feature importance")
-    st.bar_chart(RF_IMPORTANCE_DF.sort_values("Importance (%)",ascending=True))
-    st.caption("Feature-importance percentages are retained from the supplied project code; they are not extracted from the uploaded model file.")
+    PRESETS = {
+        "Sample A: Balanced Profile": dict(ph=7.15, Hardness=185.0, Solids=18500.0, Chloramines=7.2, Sulfate=325.0, Conductivity=410.0, Organic_carbon=12.5, Trihalomethanes=62.0, Turbidity=3.5, miss_ph=False, miss_sulf=False),
+        "Sample B: Extreme Values": dict(ph=3.80, Hardness=295.0, Solids=48000.0, Chloramines=11.4, Sulfate=455.0, Conductivity=690.0, Organic_carbon=24.0, Trihalomethanes=112.0, Turbidity=6.1, miss_ph=False, miss_sulf=False),
+        "Sample C: Missing pH & Sulfate": dict(ph=7.04, Hardness=204.0, Solids=21200.0, Chloramines=6.8, Sulfate=333.1, Conductivity=430.0, Organic_carbon=14.1, Trihalomethanes=68.0, Turbidity=4.0, miss_ph=True, miss_sulf=True),
+    }
 
-# ---------- About ----------
+    p1, p2, p3 = st.columns(3)
+    for col, (label, vals) in zip([p1, p2, p3], PRESETS.items()):
+        if col.button(label, type="secondary", use_container_width=True):
+            for k, v in vals.items():
+                st.session_state[f"in_{k}"] = v
+
+    defaults = PRESETS["Sample A: Balanced Profile"]
+    for k, v in defaults.items():
+        st.session_state.setdefault(f"in_{k}", v)
+
+    with st.form("prediction_form"):
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            miss_ph = st.checkbox("Simulate missing pH (NaN)", key="in_miss_ph")
+            ph = st.number_input("pH (0 - 14)", min_value=0.0, max_value=14.0, step=0.05, key="in_ph", disabled=miss_ph)
+            hardness = st.number_input("Hardness (mg/L)", min_value=0.0, max_value=500.0, step=1.0, key="in_Hardness")
+            solids = st.number_input("Total Dissolved Solids (ppm)", min_value=0.0, max_value=70000.0, step=100.0, key="in_Solids")
+        with c2:
+            chloramines = st.number_input("Chloramines (ppm)", min_value=0.0, max_value=20.0, step=0.1, key="in_Chloramines")
+            miss_sulf = st.checkbox("Simulate missing Sulfate (NaN)", key="in_miss_sulf")
+            sulfate = st.number_input("Sulfate (mg/L)", min_value=0.0, max_value=600.0, step=1.0, key="in_Sulfate", disabled=miss_sulf)
+            conductivity = st.number_input("Conductivity (uS/cm)", min_value=0.0, max_value=1000.0, step=5.0, key="in_Conductivity")
+        with c3:
+            organic_carbon = st.number_input("Organic Carbon (ppm)", min_value=0.0, max_value=40.0, step=0.1, key="in_Organic_carbon")
+            trihalomethanes = st.number_input("Trihalomethanes (ug/L)", min_value=0.0, max_value=150.0, step=0.5, key="in_Trihalomethanes")
+            turbidity = st.number_input("Turbidity (NTU)", min_value=0.0, max_value=10.0, step=0.1, key="in_Turbidity")
+
+        submitted = st.form_submit_button("Run Potability Screening", type="primary", use_container_width=True)
+
+    if submitted:
+        sample_df = pd.DataFrame(
+            [
+                {
+                    "ph": np.nan if miss_ph else ph,
+                    "Hardness": hardness,
+                    "Solids": solids,
+                    "Chloramines": chloramines,
+                    "Sulfate": np.nan if miss_sulf else sulfate,
+                    "Conductivity": conductivity,
+                    "Organic_carbon": organic_carbon,
+                    "Trihalomethanes": trihalomethanes,
+                    "Turbidity": turbidity,
+                }
+            ]
+        )
+        pred = int(model.predict(sample_df)[0])
+        prob = float(model.predict_proba(sample_df)[0, 1])
+
+        if pred == 1:
+            st.markdown(
+                f"""
+                <div class="result-potable">
+                    <div style="color:#1d4ed8; margin-top:2px;">{ICONS['check']}</div>
+                    <div>
+                        <div style="font-size:1.05rem; font-weight:700; color:#0a1f44; margin-bottom:0.25rem;">
+                            Screening Output: Potable (Class 1)
+                        </div>
+                        <div style="font-size:0.9rem; color:#334155;">
+                            Estimated potable probability: <strong>{prob * 100:.2f}%</strong>.
+                            Use strictly as an early physicochemical screen; verify with certified lab analysis.
+                        </div>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown(
+                f"""
+                <div class="result-nonpotable">
+                    <div style="color:#0f2e66; margin-top:2px;">{ICONS['alert']}</div>
+                    <div>
+                        <div style="font-size:1.05rem; font-weight:700; color:#0f172a; margin-bottom:0.25rem;">
+                            Screening Output: Non-Potable (Class 0)
+                        </div>
+                        <div style="font-size:0.9rem; color:#475569;">
+                            Estimated potable probability: <strong>{prob * 100:.2f}%</strong>.
+                            Flagged for treatment review or accredited laboratory verification.
+                        </div>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+        st.progress(min(max(prob, 0.0), 1.0), text=f"Potable Confidence Score: {prob * 100:.2f}%")
+
+
+# =============================================================================
+# PAGE 3: MODEL BENCHMARKS
+# =============================================================================
+def render_insights():
+    st.markdown('<div class="section-kicker">Evaluation</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Model Benchmarks &amp; Feature Importance</div>', unsafe_allow_html=True)
+    st.write("Holdout test-set results across six classifiers evaluated on the stratified 20% split (`n = 656`: 400 non-potable, 256 potable).")
+
+    st.dataframe(BENCHMARK_DF, use_container_width=True, hide_index=True)
+
+    c1, c2 = st.columns(2)
+    with c1:
+        st.markdown("#### Holdout Performance Comparison")
+        chart_df = BENCHMARK_DF.set_index("Model")[["CV ROC-AUC (%)", "Test Acc (%)", "Test F1 (%)"]]
+        st.bar_chart(chart_df, color=["#0f2e66", "#2563eb", "#93c5fd"])
+    with c2:
+        st.markdown("#### Random Forest Feature Importances (%)")
+        st.bar_chart(RF_IMPORTANCE_DF, color="#1d4ed8")
+
+    df = load_dataset()
+    if df is not None:
+        with st.expander("Preview raw water_potability.csv (first 20 rows)"):
+            st.dataframe(df.head(20), use_container_width=True)
+
+
+# =============================================================================
+# PAGE 4: METHODOLOGY & SAFETY
+# =============================================================================
+def render_safety():
+    st.markdown('<div class="section-kicker">Governance</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Methodology &amp; Safety Limitations</div>', unsafe_allow_html=True)
+    st.markdown(
+        """
+        ### Why Model Predictions Cannot Replace Official Lab Testing
+        - **Missing Biological & Toxicant Assays:** `water_potability.csv` measures 9 physicochemical features and excludes biological pathogens (*E. coli*, fecal coliforms, viruses), heavy metals (lead, arsenic, mercury), nitrates, PFAS, and pesticides.
+        - **False-Positive Exposure:** On the 656-sample holdout test set, even the highest-precision model (**Extra Trees**) misclassified **53 of 400 non-potable samples (13.3%)** as potable, while **SVM (RBF)** misclassified **122 of 400 (30.5%)**.
+        - **Imputation Uncertainty:** Nearly a quarter of `Sulfate` (**23.84%**) and **14.99%** of `ph` measurements are missing and imputed with training medians—the exact two features with the highest Random Forest importance.
+
+        ### Leak-Free Pipeline Architecture
+        1. **Stratified 80/20 Split First:** Separates 2,620 training rows and 656 test rows before any preprocessing.
+        2. **Pipeline Encapsulation:** `SimpleImputer(strategy="median")` and `StandardScaler()` are fit strictly inside training folds during 5-fold Stratified Cross-Validation.
+        3. **Imbalance-Aware Metrics:** Evaluates ROC-AUC, F1-Score, Precision, Recall, and False Positives rather than raw accuracy alone.
+        """
+    )
+    meta = load_metadata()
+    if meta:
+        with st.expander("Inspect Saved Model Metadata (model_metadata.json)"):
+            st.json(meta)
+
+
+# -----------------------------------------------------------------------------
+# Router
+# -----------------------------------------------------------------------------
+if st.session_state["page"] == "Overview":
+    render_home()
+elif st.session_state["page"] == "Potability Predictor":
+    render_predictor()
+elif st.session_state["page"] == "Model Benchmarks":
+    render_insights()
 else:
-    section("PROJECT DETAILS", "About AquaScreen")
-    st.markdown("AquaScreen is a machine-learning-based water-quality screening interface. It uses nine numeric water-quality indicators and a supplied serialized model pipeline to return a binary potability estimate.")
-    a,b=st.columns(2)
-    with a:
-        st.markdown("**Model artifact**")
-        st.code("best_water_potability_model.joblib")
-        st.markdown("**Dataset artifact**")
-        st.code("water_potability.csv")
-    with b:
-        st.markdown("**Input features**")
-        st.write(", ".join(FEATURE_COLS))
-        st.markdown("**Dataset size detected**")
-        st.write(f"{dataset_rows:,} rows" if dataset_rows else "Dataset not found")
-    st.markdown('<div class="notice"><b>Use limitation:</b> Potability is a complex public-health determination. This application does not test contaminants directly, verify regulatory compliance, or certify drinking-water safety.</div>',unsafe_allow_html=True)
-
-st.markdown('<div class="footer"><span>© AquaScreen · Water Quality Intelligence</span><span>Machine-learning screening · Not a laboratory certification</span></div>',unsafe_allow_html=True)
+    render_safety()
