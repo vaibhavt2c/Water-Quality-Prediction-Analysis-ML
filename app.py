@@ -471,28 +471,75 @@ st.markdown(
         margin: 0;
     }
 
-    /* Prediction Output Cards */
+    /* Prediction Output Cards: Blue for Potable, Red for Unpotable */
     .result-potable {
-        display: flex;
-        align-items: flex-start;
-        gap: 1rem;
-        background: #eff6ff;
-        border: 1px solid #93c5fd;
-        border-left: 5px solid #1d4ed8;
+        background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+        border: 1.5px solid #3b82f6;
+        border-left: 6px solid #1d4ed8;
         border-radius: 14px;
         padding: 1.35rem 1.55rem;
-        margin-top: 1rem;
+        margin-top: 1.1rem;
+        box-shadow: 0 10px 24px rgba(37, 99, 235, 0.12);
     }
-    .result-nonpotable {
-        display: flex;
-        align-items: flex-start;
-        gap: 1rem;
-        background: #f8fafc;
-        border: 1px solid #cbd5e1;
-        border-left: 5px solid #0f2e66;
+    .result-unpotable {
+        background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+        border: 1.5px solid #ef4444;
+        border-left: 6px solid #dc2626;
         border-radius: 14px;
         padding: 1.35rem 1.55rem;
-        margin-top: 1rem;
+        margin-top: 1.1rem;
+        box-shadow: 0 10px 24px rgba(220, 38, 38, 0.12);
+    }
+    .result-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        margin-bottom: 0.55rem;
+    }
+    .result-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+    }
+    .score-pill-blue {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.32rem 0.85rem;
+        border-radius: 999px;
+        font-size: 0.84rem;
+        font-weight: 700;
+        background: #1d4ed8;
+        color: #ffffff;
+    }
+    .score-pill-red {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.32rem 0.85rem;
+        border-radius: 999px;
+        font-size: 0.84rem;
+        font-weight: 700;
+        background: #dc2626;
+        color: #ffffff;
+    }
+    .score-track {
+        width: 100%;
+        height: 10px;
+        background: rgba(255, 255, 255, 0.85);
+        border-radius: 999px;
+        overflow: hidden;
+        margin-top: 0.85rem;
+    }
+    .score-fill-blue {
+        height: 100%;
+        background: linear-gradient(90deg, #1d4ed8, #3b82f6);
+        border-radius: 999px;
+    }
+    .score-fill-red {
+        height: 100%;
+        background: linear-gradient(90deg, #b91c1c, #ef4444);
+        border-radius: 999px;
     }
     </style>
     """,
@@ -775,7 +822,7 @@ def render_home():
 
 
 # =============================================================================
-# PAGE 2: LIVE POTABILITY PREDICTOR (Direct Parameter Inputs Only — No Samples)
+# PAGE 2: LIVE POTABILITY PREDICTOR (Blue for Potable, Red for Unpotable)
 # =============================================================================
 def render_predictor():
     st.markdown('<div class="section-kicker">Inference</div>', unsafe_allow_html=True)
@@ -843,24 +890,33 @@ def render_predictor():
         )
         pred = int(model.predict(input_df)[0])
         if hasattr(model, "predict_proba"):
-            prob = float(model.predict_proba(input_df)[0, 1])
+            prob_potable = float(model.predict_proba(input_df)[0, 1])
         else:
             score = float(model.decision_function(input_df)[0])
-            prob = float(1.0 / (1.0 + np.exp(-score)))
+            prob_potable = float(1.0 / (1.0 + np.exp(-score)))
+
+        potable_pct = min(max(prob_potable * 100.0, 0.0), 100.0)
+        unpotable_pct = min(max((1.0 - prob_potable) * 100.0, 0.0), 100.0)
 
         if pred == 1:
             st.markdown(
                 f"""
                 <div class="result-potable">
-                    <div style="color:#1d4ed8; margin-top:2px;">{ICONS['check']}</div>
-                    <div>
-                        <div style="font-size:1.05rem; font-weight:700; color:#0a1f44; margin-bottom:0.25rem;">
-                            Screening Output: Potable (Class 1)
+                    <div class="result-header">
+                        <div class="result-title-wrap">
+                            <span style="color:#1d4ed8; display:inline-flex;">{ICONS['check']}</span>
+                            <span style="font-size:1.08rem; font-weight:800; color:#1e3a8a;">
+                                Screening Output: Potable (Class 1)
+                            </span>
                         </div>
-                        <div style="font-size:0.9rem; color:#334155;">
-                            Estimated potable probability: <strong>{prob * 100:.2f}%</strong>.
-                            Use strictly as an early physicochemical screen; verify with certified lab analysis.
-                        </div>
+                        <span class="score-pill-blue">Potability Score: {potable_pct:.2f}%</span>
+                    </div>
+                    <div style="font-size:0.9rem; color:#1e40af; line-height:1.55;">
+                        Model predicts <strong>Potable</strong> with a <strong>{potable_pct:.2f}%</strong> confidence score.
+                        Use strictly as an early physicochemical screen; verify with certified lab analysis.
+                    </div>
+                    <div class="score-track">
+                        <div class="score-fill-blue" style="width:{potable_pct:.2f}%;"></div>
                     </div>
                 </div>
                 """,
@@ -869,23 +925,27 @@ def render_predictor():
         else:
             st.markdown(
                 f"""
-                <div class="result-nonpotable">
-                    <div style="color:#0f2e66; margin-top:2px;">{ICONS['alert']}</div>
-                    <div>
-                        <div style="font-size:1.05rem; font-weight:700; color:#0f172a; margin-bottom:0.25rem;">
-                            Screening Output: Non-Potable (Class 0)
+                <div class="result-unpotable">
+                    <div class="result-header">
+                        <div class="result-title-wrap">
+                            <span style="color:#dc2626; display:inline-flex;">{ICONS['alert']}</span>
+                            <span style="font-size:1.08rem; font-weight:800; color:#7f1d1d;">
+                                Screening Output: Unpotable (Class 0)
+                            </span>
                         </div>
-                        <div style="font-size:0.9rem; color:#475569;">
-                            Estimated potable probability: <strong>{prob * 100:.2f}%</strong>.
-                            Flagged for treatment review or accredited laboratory verification.
-                        </div>
+                        <span class="score-pill-red">Unpotable Risk Score: {unpotable_pct:.2f}% (Potable: {potable_pct:.2f}%)</span>
+                    </div>
+                    <div style="font-size:0.9rem; color:#991b1b; line-height:1.55;">
+                        Model predicts <strong>Unpotable</strong> (estimated potable probability: <strong>{potable_pct:.2f}%</strong>).
+                        Flagged for treatment review or accredited laboratory verification.
+                    </div>
+                    <div class="score-track">
+                        <div class="score-fill-red" style="width:{unpotable_pct:.2f}%;"></div>
                     </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-
-        st.progress(min(max(prob, 0.0), 1.0), text=f"Potable Confidence Score: {prob * 100:.2f}%")
 
 
 # =============================================================================
