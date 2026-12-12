@@ -43,7 +43,7 @@ ICONS = {
 }
 
 # -----------------------------------------------------------------------------
-# White & Blue CSS (Left Sidebar Hidden + Top Navigation Bar)
+# White & Blue CSS (Left Sidebar Hidden + Top Navigation Bar + Top Offset)
 # -----------------------------------------------------------------------------
 st.markdown(
     """
@@ -75,6 +75,11 @@ st.markdown(
         background-color: var(--white);
     }
 
+    /* Keep Streamlit Cloud toolbar transparent and prevent clipping */
+    header[data-testid="stHeader"] {
+        background: transparent !important;
+    }
+
     /* Completely remove left sidebar and collapse toggle */
     section[data-testid="stSidebar"],
     div[data-testid="collapsedControl"],
@@ -86,7 +91,7 @@ st.markdown(
     footer {visibility: hidden;}
 
     .block-container {
-        padding-top: 1.4rem;
+        padding-top: 4.2rem;
         padding-bottom: 3.5rem;
         max-width: 1180px;
     }
