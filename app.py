@@ -703,7 +703,7 @@ def render_home():
         (
             "flask",
             "Live Physicochemical Screening",
-            "Test individual water profiles across pH, Hardness, Solids, Chloramines, Sulfate, Conductivity, Organic Carbon, Trihalomethanes, and Turbidity—including missing-value presets.",
+            "Test individual water profiles across pH, Hardness, Solids, Chloramines, Sulfate, Conductivity, Organic Carbon, Trihalomethanes, and Turbidity—including missing-value handling.",
         ),
         (
             "chart",
@@ -775,12 +775,12 @@ def render_home():
 
 
 # =============================================================================
-# PAGE 2: LIVE POTABILITY PREDICTOR
+# PAGE 2: LIVE POTABILITY PREDICTOR (Direct Parameter Inputs Only — No Samples)
 # =============================================================================
 def render_predictor():
     st.markdown('<div class="section-kicker">Inference</div>', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Live Water Potability Screening</div>', unsafe_allow_html=True)
-    st.write("Enter nine physicochemical water measurements below—or select a preset—to evaluate a sample using the scikit-learn pipeline.")
+    st.write("Enter the nine physicochemical water parameters below to run direct potability inference using the trained scikit-learn pipeline.")
 
     model = load_model()
     if model is None:
@@ -790,32 +790,32 @@ def render_predictor():
         )
         return
 
-    PRESETS = {
-        "Sample A: Balanced Profile": dict(ph=7.15, Hardness=185.0, Solids=18500.0, Chloramines=7.2, Sulfate=325.0, Conductivity=410.0, Organic_carbon=12.5, Trihalomethanes=62.0, Turbidity=3.5, miss_ph=False, miss_sulf=False),
-        "Sample B: Extreme Values": dict(ph=3.80, Hardness=295.0, Solids=48000.0, Chloramines=11.4, Sulfate=455.0, Conductivity=690.0, Organic_carbon=24.0, Trihalomethanes=112.0, Turbidity=6.1, miss_ph=False, miss_sulf=False),
-        "Sample C: Missing pH & Sulfate": dict(ph=7.04, Hardness=204.0, Solids=21200.0, Chloramines=6.8, Sulfate=333.1, Conductivity=430.0, Organic_carbon=14.1, Trihalomethanes=68.0, Turbidity=4.0, miss_ph=True, miss_sulf=True),
+    defaults = {
+        "ph": 7.15,
+        "Hardness": 185.0,
+        "Solids": 18500.0,
+        "Chloramines": 7.2,
+        "Sulfate": 325.0,
+        "Conductivity": 410.0,
+        "Organic_carbon": 12.5,
+        "Trihalomethanes": 62.0,
+        "Turbidity": 3.5,
+        "miss_ph": False,
+        "miss_sulf": False,
     }
-
-    p1, p2, p3 = st.columns(3)
-    for col, (label, vals) in zip([p1, p2, p3], PRESETS.items()):
-        if col.button(label, type="secondary", use_container_width=True):
-            for k, v in vals.items():
-                st.session_state[f"in_{k}"] = v
-
-    defaults = PRESETS["Sample A: Balanced Profile"]
     for k, v in defaults.items():
         st.session_state.setdefault(f"in_{k}", v)
 
     with st.form("prediction_form"):
         c1, c2, c3 = st.columns(3)
         with c1:
-            miss_ph = st.checkbox("Simulate missing pH (NaN)", key="in_miss_ph")
+            miss_ph = st.checkbox("Missing pH (NaN)", key="in_miss_ph")
             ph = st.number_input("pH (0 - 14)", min_value=0.0, max_value=14.0, step=0.05, key="in_ph", disabled=miss_ph)
             hardness = st.number_input("Hardness (mg/L)", min_value=0.0, max_value=500.0, step=1.0, key="in_Hardness")
             solids = st.number_input("Total Dissolved Solids (ppm)", min_value=0.0, max_value=70000.0, step=100.0, key="in_Solids")
         with c2:
             chloramines = st.number_input("Chloramines (ppm)", min_value=0.0, max_value=20.0, step=0.1, key="in_Chloramines")
-            miss_sulf = st.checkbox("Simulate missing Sulfate (NaN)", key="in_miss_sulf")
+            miss_sulf = st.checkbox("Missing Sulfate (NaN)", key="in_miss_sulf")
             sulfate = st.number_input("Sulfate (mg/L)", min_value=0.0, max_value=600.0, step=1.0, key="in_Sulfate", disabled=miss_sulf)
             conductivity = st.number_input("Conductivity (uS/cm)", min_value=0.0, max_value=1000.0, step=5.0, key="in_Conductivity")
         with c3:
@@ -826,7 +826,7 @@ def render_predictor():
         submitted = st.form_submit_button("Run Potability Screening", type="primary", use_container_width=True)
 
     if submitted:
-        sample_df = pd.DataFrame(
+        input_df = pd.DataFrame(
             [
                 {
                     "ph": np.nan if miss_ph else ph,
@@ -841,11 +841,11 @@ def render_predictor():
                 }
             ]
         )
-        pred = int(model.predict(sample_df)[0])
+        pred = int(model.predict(input_df)[0])
         if hasattr(model, "predict_proba"):
-            prob = float(model.predict_proba(sample_df)[0, 1])
+            prob = float(model.predict_proba(input_df)[0, 1])
         else:
-            score = float(model.decision_function(sample_df)[0])
+            score = float(model.decision_function(input_df)[0])
             prob = float(1.0 / (1.0 + np.exp(-score)))
 
         if pred == 1:
