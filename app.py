@@ -1,6 +1,6 @@
 """
 AquaScreen — Water Quality Prediction and Analysis
-Premium white-and-blue Streamlit web application with custom vector SVG icons,
+White-and-blue Streamlit web application with custom vector SVG icons,
 smooth hover micro-interactions, interactive potability screening, and benchmarks.
 """
 
@@ -39,7 +39,7 @@ ICONS = {
 }
 
 # -----------------------------------------------------------------------------
-# Premium White & Blue CSS + Smooth Icon Transitions
+# White & Blue CSS + Smooth Icon Transitions
 # -----------------------------------------------------------------------------
 st.markdown(
     """
@@ -141,7 +141,7 @@ st.markdown(
         box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
     }
 
-    /* Premium Hero Section */
+    /* Hero Section */
     .hero-shell {
         background: linear-gradient(135deg, #ffffff 0%, #f0f7ff 55%, #dbeafe 100%);
         border: 1px solid #bfdbfe;
@@ -409,7 +409,7 @@ st.markdown(
         margin: 0;
     }
 
-    /* Safety Notice Banner (Clean White & Sapphire) */
+    /* Safety Notice Banner */
     .safety-card {
         display: flex;
         align-items: flex-start;
@@ -468,11 +468,24 @@ st.markdown(
 )
 
 # -----------------------------------------------------------------------------
-# Data & Model Loaders
+# Data & Model Loaders (Supports Root or saved_models/ Subfolder)
 # -----------------------------------------------------------------------------
-MODEL_PATH = Path("saved_models/best_water_potability_model.joblib")
-META_PATH = Path("saved_models/model_metadata.json")
-DATA_PATH = Path("water_potability.csv")
+BASE_DIR = Path(__file__).resolve().parent
+
+
+def resolve_artifact(filename: str) -> Path:
+    root_candidate = BASE_DIR / filename
+    if root_candidate.exists():
+        return root_candidate
+    nested_candidate = BASE_DIR / "saved_models" / filename
+    if nested_candidate.exists():
+        return nested_candidate
+    return root_candidate
+
+
+MODEL_PATH = resolve_artifact("best_water_potability_model.joblib")
+META_PATH = resolve_artifact("model_metadata.json")
+DATA_PATH = BASE_DIR / "water_potability.csv"
 
 BENCHMARK_DF = pd.DataFrame(
     [
@@ -565,10 +578,9 @@ with st.sidebar:
 
 
 # =============================================================================
-# PAGE 1: PREMIUM WHITE & BLUE LANDING PAGE
+# PAGE 1: WHITE & BLUE LANDING PAGE
 # =============================================================================
 def render_home():
-    # Hero Banner
     st.markdown(
         f"""
         <div class="hero-shell">
@@ -584,7 +596,6 @@ def render_home():
         unsafe_allow_html=True,
     )
 
-    # Primary & Secondary Actions
     cta1, cta2, _ = st.columns([1.35, 1.35, 2.3])
     with cta1:
         if st.button("Launch Potability Predictor", type="primary", use_container_width=True):
@@ -595,7 +606,6 @@ def render_home():
             go_to("Model Benchmarks")
             st.rerun()
 
-    # Key Metrics Strip
     st.markdown('<div class="section-kicker">Dataset &amp; Evaluation</div>', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Project Metrics at a Glance</div>', unsafe_allow_html=True)
 
@@ -620,7 +630,6 @@ def render_home():
                 unsafe_allow_html=True,
             )
 
-    # Core Capabilities
     st.markdown('<div class="section-kicker">Capabilities</div>', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Built for Clear Analysis &amp; Screening</div>', unsafe_allow_html=True)
 
@@ -655,7 +664,6 @@ def render_home():
                 unsafe_allow_html=True,
             )
 
-    # Workflow Steps
     st.markdown('<div class="section-kicker">Architecture</div>', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Leak-Free Machine Learning Workflow</div>', unsafe_allow_html=True)
 
@@ -682,7 +690,6 @@ def render_home():
                 unsafe_allow_html=True,
             )
 
-    # Safety Notice
     st.markdown(
         f"""
         <div class="safety-card">
@@ -713,8 +720,8 @@ def render_predictor():
     model = load_model()
     if model is None:
         st.info(
-            f"Saved model not found at `{MODEL_PATH}`. Place `saved_models/best_water_potability_model.joblib` "
-            "in your project directory (or run `water_quality_prediction.ipynb` first)."
+            f"Saved model not found at `{MODEL_PATH.name}`. Place `best_water_potability_model.joblib` "
+            "in your project root directory (or run `water_quality_prediction.py` first)."
         )
         return
 
@@ -770,7 +777,11 @@ def render_predictor():
             ]
         )
         pred = int(model.predict(sample_df)[0])
-        prob = float(model.predict_proba(sample_df)[0, 1])
+        if hasattr(model, "predict_proba"):
+            prob = float(model.predict_proba(sample_df)[0, 1])
+        else:
+            score = float(model.decision_function(sample_df)[0])
+            prob = float(1.0 / (1.0 + np.exp(-score)))
 
         if pred == 1:
             st.markdown(
