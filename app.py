@@ -1,7 +1,8 @@
 """
 AquaScreen — Water Quality Prediction and Analysis
-White-and-blue Streamlit web application with custom vector SVG icons,
-smooth hover micro-interactions, interactive potability screening, and benchmarks.
+White-and-blue Streamlit web application with a top navigation bar,
+custom vector SVG icons, smooth hover micro-interactions, interactive
+potability screening, and benchmarks.
 """
 
 from pathlib import Path
@@ -10,14 +11,17 @@ import joblib
 import numpy as np
 import pandas as pd
 import streamlit as st
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import Pipeline
 
 # -----------------------------------------------------------------------------
-# Page Configuration (Zero Emojis)
+# Page Configuration (Collapsed Sidebar / No Left Panel)
 # -----------------------------------------------------------------------------
 st.set_page_config(
     page_title="AquaScreen | Water Quality Prediction & Analysis",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
 # -----------------------------------------------------------------------------
@@ -39,7 +43,7 @@ ICONS = {
 }
 
 # -----------------------------------------------------------------------------
-# White & Blue CSS + Smooth Icon Transitions
+# White & Blue CSS (Left Sidebar Hidden + Top Navigation Bar)
 # -----------------------------------------------------------------------------
 st.markdown(
     """
@@ -71,26 +75,39 @@ st.markdown(
         background-color: var(--white);
     }
 
-    section[data-testid="stSidebar"] {
-        background-color: var(--ice-bg);
-        border-right: 1px solid var(--blue-100);
+    /* Completely remove left sidebar and collapse toggle */
+    section[data-testid="stSidebar"],
+    div[data-testid="collapsedControl"],
+    button[kind="headerNoPadding"] {
+        display: none !important;
     }
 
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
 
     .block-container {
-        padding-top: 1.6rem;
+        padding-top: 1.4rem;
         padding-bottom: 3.5rem;
         max-width: 1180px;
     }
 
-    /* Sidebar Brand Header */
+    /* Top Header & Status Bar */
+    .top-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.85rem;
+        padding: 0.75rem 1.15rem;
+        margin-bottom: 1.1rem;
+        background: var(--ice-bg);
+        border: 1px solid var(--blue-100);
+        border-radius: 16px;
+    }
     .brand-lockup {
         display: flex;
         align-items: center;
         gap: 0.7rem;
-        padding: 0.25rem 0 0.5rem 0;
     }
     .brand-mark {
         width: 38px;
@@ -108,28 +125,32 @@ st.markdown(
         transform: scale(1.08) rotate(-4deg);
     }
     .brand-name {
-        font-size: 1.1rem;
+        font-size: 1.12rem;
         font-weight: 800;
         color: var(--blue-950);
         letter-spacing: -0.02em;
         line-height: 1.1;
     }
     .brand-tag {
-        font-size: 0.74rem;
+        font-size: 0.75rem;
         color: var(--slate-500);
         font-weight: 500;
     }
-
-    /* Status Pill in Sidebar */
+    .top-meta {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+    }
     .status-pill {
         display: inline-flex;
         align-items: center;
         gap: 0.45rem;
-        padding: 0.4rem 0.75rem;
+        padding: 0.38rem 0.8rem;
         border-radius: 999px;
         font-size: 0.78rem;
         font-weight: 600;
-        background: var(--blue-50);
+        background: #ffffff;
         color: var(--blue-700);
         border: 1px solid var(--blue-100);
     }
@@ -140,6 +161,11 @@ st.markdown(
         background: #2563eb;
         box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
     }
+    .source-chip {
+        font-size: 0.76rem;
+        color: var(--slate-500);
+        font-weight: 500;
+    }
 
     /* Hero Section */
     .hero-shell {
@@ -147,6 +173,7 @@ st.markdown(
         border: 1px solid #bfdbfe;
         border-radius: 22px;
         padding: 3.1rem 3.2rem;
+        margin-top: 0.6rem;
         margin-bottom: 1.7rem;
         position: relative;
         overflow: hidden;
@@ -236,7 +263,7 @@ st.markdown(
         letter-spacing: 0.1em;
         text-transform: uppercase;
         color: var(--blue-600);
-        margin: 2rem 0 0.2rem 0;
+        margin: 1.8rem 0 0.2rem 0;
     }
     .section-title {
         font-size: 1.4rem;
@@ -468,7 +495,7 @@ st.markdown(
 )
 
 # -----------------------------------------------------------------------------
-# Data & Model Loaders (Supports Root or saved_models/ Subfolder)
+# Data & Model Loaders (Supports Root, saved_models/, & Auto-Train Fallback)
 # -----------------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -486,6 +513,18 @@ def resolve_artifact(filename: str) -> Path:
 MODEL_PATH = resolve_artifact("best_water_potability_model.joblib")
 META_PATH = resolve_artifact("model_metadata.json")
 DATA_PATH = BASE_DIR / "water_potability.csv"
+
+FEATURE_COLS = [
+    "ph",
+    "Hardness",
+    "Solids",
+    "Chloramines",
+    "Sulfate",
+    "Conductivity",
+    "Organic_carbon",
+    "Trihalomethanes",
+    "Turbidity",
+]
 
 BENCHMARK_DF = pd.DataFrame(
     [
@@ -509,14 +548,39 @@ RF_IMPORTANCE_DF = pd.DataFrame(
 @st.cache_resource
 def load_model():
     if MODEL_PATH.exists():
-        return joblib.load(MODEL_PATH)
+        try:
+            return joblib.load(MODEL_PATH)
+        except Exception:
+            pass
+
+    if DATA_PATH.exists():
+        df = pd.read_csv(DATA_PATH)
+        fallback_pipeline = Pipeline(
+            [
+                ("imputer", SimpleImputer(strategy="median")),
+                (
+                    "classifier",
+                    RandomForestClassifier(
+                        n_estimators=200,
+                        class_weight="balanced",
+                        random_state=42,
+                    ),
+                ),
+            ]
+        )
+        fallback_pipeline.fit(df[FEATURE_COLS], df["Potability"])
+        return fallback_pipeline
+
     return None
 
 
 @st.cache_data
 def load_metadata():
     if META_PATH.exists():
-        return json.loads(META_PATH.read_text(encoding="utf-8"))
+        try:
+            return json.loads(META_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            return None
     return None
 
 
@@ -528,7 +592,7 @@ def load_dataset():
 
 
 # -----------------------------------------------------------------------------
-# Navigation State & Clean White/Blue Sidebar
+# Top Navigation Bar (No Left Panel)
 # -----------------------------------------------------------------------------
 PAGES = ["Overview", "Potability Predictor", "Model Benchmarks", "Methodology & Safety"]
 if "page" not in st.session_state:
@@ -539,9 +603,12 @@ def go_to(page_name: str):
     st.session_state["page"] = page_name
 
 
-with st.sidebar:
-    st.markdown(
-        f"""
+pipeline_ready = MODEL_PATH.exists() or DATA_PATH.exists()
+status_label = "Pipeline Ready" if pipeline_ready else "Dataset Missing"
+
+st.markdown(
+    f"""
+    <div class="top-bar">
         <div class="brand-lockup">
             <div class="brand-mark">{ICONS['droplet']}</div>
             <div>
@@ -549,32 +616,25 @@ with st.sidebar:
                 <div class="brand-tag">Water Quality Intelligence</div>
             </div>
         </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    st.divider()
-    selected = st.radio(
-        "Navigation",
-        PAGES,
-        index=PAGES.index(st.session_state["page"]),
-        label_visibility="collapsed",
-    )
-    if selected != st.session_state["page"]:
-        st.session_state["page"] = selected
-        st.rerun()
-
-    st.divider()
-    status_label = "Pipeline Ready" if MODEL_PATH.exists() else "Model File Pending"
-    st.markdown(
-        f"""
-        <div class="status-pill">
-            <span class="status-dot"></span>
-            <span>{status_label}</span>
+        <div class="top-meta">
+            <span class="source-chip">water_potability.csv &bull; 3,276 samples</span>
+            <div class="status-pill">
+                <span class="status-dot"></span>
+                <span>{status_label}</span>
+            </div>
         </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    st.caption("Source: water_potability.csv (3,276 samples)")
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+nav_cols = st.columns(len(PAGES))
+for col, page_name in zip(nav_cols, PAGES):
+    btn_type = "primary" if st.session_state["page"] == page_name else "secondary"
+    if col.button(page_name, key=f"nav_{page_name}", type=btn_type, use_container_width=True):
+        if st.session_state["page"] != page_name:
+            go_to(page_name)
+            st.rerun()
 
 
 # =============================================================================
@@ -715,13 +775,13 @@ def render_home():
 def render_predictor():
     st.markdown('<div class="section-kicker">Inference</div>', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Live Water Potability Screening</div>', unsafe_allow_html=True)
-    st.write("Enter nine physicochemical water measurements below—or select a preset—to evaluate a sample using the saved scikit-learn pipeline.")
+    st.write("Enter nine physicochemical water measurements below—or select a preset—to evaluate a sample using the scikit-learn pipeline.")
 
     model = load_model()
     if model is None:
         st.info(
-            f"Saved model not found at `{MODEL_PATH.name}`. Place `best_water_potability_model.joblib` "
-            "in your project root directory (or run `water_quality_prediction.py` first)."
+            "Neither `best_water_potability_model.joblib` nor `water_potability.csv` was found "
+            "in the project directory."
         )
         return
 
