@@ -2,7 +2,7 @@
 AquaScreen — Water Quality Prediction and Analysis
 White-and-blue Streamlit web application with a top navigation bar,
 custom vector SVG icons, smooth hover micro-interactions, interactive
-potability screening, and benchmarks.
+potability screening with potable demo presets, and benchmarks.
 """
 
 from pathlib import Path
@@ -170,6 +170,29 @@ st.markdown(
         font-size: 0.76rem;
         color: var(--slate-500);
         font-weight: 500;
+    }
+
+    /* Demo Banner */
+    .demo-strip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        background: var(--blue-50);
+        border: 1px solid var(--blue-100);
+        border-radius: 12px;
+        padding: 0.65rem 1rem;
+        margin-bottom: 0.85rem;
+    }
+    .demo-strip-title {
+        font-size: 0.85rem;
+        font-weight: 700;
+        color: var(--blue-950);
+    }
+    .demo-strip-sub {
+        font-size: 0.78rem;
+        color: var(--slate-600);
     }
 
     /* Hero Section */
@@ -578,6 +601,48 @@ FEATURE_COLS = [
     "Turbidity",
 ]
 
+POTABLE_DEMOS = {
+    "Potable Demo 1 (Alkaline Soft)": {
+        "ph": 9.44,
+        "Hardness": 145.80,
+        "Solids": 13168.53,
+        "Chloramines": 9.44,
+        "Sulfate": 310.58,
+        "Conductivity": 592.66,
+        "Organic_carbon": 8.61,
+        "Trihalomethanes": 77.58,
+        "Turbidity": 3.88,
+        "miss_ph": False,
+        "miss_sulf": False,
+    },
+    "Potable Demo 2 (Neutral Mineral)": {
+        "ph": 6.80,
+        "Hardness": 242.01,
+        "Solids": 39143.40,
+        "Chloramines": 9.50,
+        "Sulfate": 187.17,
+        "Conductivity": 376.46,
+        "Organic_carbon": 11.43,
+        "Trihalomethanes": 73.78,
+        "Turbidity": 3.85,
+        "miss_ph": False,
+        "miss_sulf": False,
+    },
+    "Potable Demo 3 (Low Turbidity)": {
+        "ph": 7.81,
+        "Hardness": 168.42,
+        "Solids": 17325.10,
+        "Chloramines": 8.12,
+        "Sulfate": 298.40,
+        "Conductivity": 445.20,
+        "Organic_carbon": 10.25,
+        "Trihalomethanes": 64.50,
+        "Turbidity": 2.95,
+        "miss_ph": False,
+        "miss_sulf": False,
+    },
+}
+
 BENCHMARK_DF = pd.DataFrame(
     [
         {"Model": "SVM (RBF)", "CV ROC-AUC (%)": 70.36, "Test Acc (%)": 62.20, "Test F1 (%)": 51.18, "Precision (%)": 51.59, "Recall (%)": 50.78, "False Positives": "122 / 400"},
@@ -641,6 +706,17 @@ def load_dataset():
     if DATA_PATH.exists():
         return pd.read_csv(DATA_PATH)
     return None
+
+
+def predict_sample(model, sample_dict: dict) -> tuple[int, float]:
+    input_df = pd.DataFrame([sample_dict])
+    pred = int(model.predict(input_df)[0])
+    if hasattr(model, "predict_proba"):
+        prob_potable = float(model.predict_proba(input_df)[0, 1])
+    else:
+        score = float(model.decision_function(input_df)[0])
+        prob_potable = float(1.0 / (1.0 + np.exp(-score)))
+    return pred, prob_potable
 
 
 # -----------------------------------------------------------------------------
@@ -750,7 +826,7 @@ def render_home():
         (
             "flask",
             "Live Physicochemical Screening",
-            "Test individual water profiles across pH, Hardness, Solids, Chloramines, Sulfate, Conductivity, Organic Carbon, Trihalomethanes, and Turbidity—including missing-value handling.",
+            "Test individual water profiles or one-click potable water demos across pH, Hardness, Solids, Chloramines, Sulfate, Conductivity, Organic Carbon, Trihalomethanes, and Turbidity.",
         ),
         (
             "chart",
@@ -822,12 +898,12 @@ def render_home():
 
 
 # =============================================================================
-# PAGE 2: LIVE POTABILITY PREDICTOR (Blue for Potable, Red for Unpotable)
+# PAGE 2: LIVE POTABILITY PREDICTOR (With Potable Water Demo Options)
 # =============================================================================
 def render_predictor():
     st.markdown('<div class="section-kicker">Inference</div>', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Live Water Potability Screening</div>', unsafe_allow_html=True)
-    st.write("Enter the nine physicochemical water parameters below to run direct potability inference using the trained scikit-learn pipeline.")
+    st.write("Load a verified potable water demo below or enter custom physicochemical parameters to run live inference.")
 
     model = load_model()
     if model is None:
@@ -837,21 +913,27 @@ def render_predictor():
         )
         return
 
-    defaults = {
-        "ph": 7.15,
-        "Hardness": 185.0,
-        "Solids": 18500.0,
-        "Chloramines": 7.2,
-        "Sulfate": 325.0,
-        "Conductivity": 410.0,
-        "Organic_carbon": 12.5,
-        "Trihalomethanes": 62.0,
-        "Turbidity": 3.5,
-        "miss_ph": False,
-        "miss_sulf": False,
-    }
+    defaults = POTABLE_DEMOS["Potable Demo 1 (Alkaline Soft)"]
     for k, v in defaults.items():
         st.session_state.setdefault(f"in_{k}", v)
+
+    st.markdown(
+        """
+        <div class="demo-strip">
+            <span class="demo-strip-title">Quick Demo: Potable Water Samples</span>
+            <span class="demo-strip-sub">Select a potable water profile to auto-fill all 9 parameters and run prediction</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    demo_triggered = False
+    d_cols = st.columns(len(POTABLE_DEMOS))
+    for col, (demo_label, vals) in zip(d_cols, POTABLE_DEMOS.items()):
+        if col.button(demo_label, key=f"btn_{demo_label}", type="secondary", use_container_width=True):
+            for k, v in vals.items():
+                st.session_state[f"in_{k}"] = v
+            demo_triggered = True
 
     with st.form("prediction_form"):
         c1, c2, c3 = st.columns(3)
@@ -872,28 +954,19 @@ def render_predictor():
 
         submitted = st.form_submit_button("Run Potability Screening", type="primary", use_container_width=True)
 
-    if submitted:
-        input_df = pd.DataFrame(
-            [
-                {
-                    "ph": np.nan if miss_ph else ph,
-                    "Hardness": hardness,
-                    "Solids": solids,
-                    "Chloramines": chloramines,
-                    "Sulfate": np.nan if miss_sulf else sulfate,
-                    "Conductivity": conductivity,
-                    "Organic_carbon": organic_carbon,
-                    "Trihalomethanes": trihalomethanes,
-                    "Turbidity": turbidity,
-                }
-            ]
-        )
-        pred = int(model.predict(input_df)[0])
-        if hasattr(model, "predict_proba"):
-            prob_potable = float(model.predict_proba(input_df)[0, 1])
-        else:
-            score = float(model.decision_function(input_df)[0])
-            prob_potable = float(1.0 / (1.0 + np.exp(-score)))
+    if submitted or demo_triggered:
+        sample_payload = {
+            "ph": np.nan if st.session_state["in_miss_ph"] else st.session_state["in_ph"],
+            "Hardness": st.session_state["in_Hardness"],
+            "Solids": st.session_state["in_Solids"],
+            "Chloramines": st.session_state["in_Chloramines"],
+            "Sulfate": np.nan if st.session_state["in_miss_sulf"] else st.session_state["in_Sulfate"],
+            "Conductivity": st.session_state["in_Conductivity"],
+            "Organic_carbon": st.session_state["in_Organic_carbon"],
+            "Trihalomethanes": st.session_state["in_Trihalomethanes"],
+            "Turbidity": st.session_state["in_Turbidity"],
+        }
+        pred, prob_potable = predict_sample(model, sample_payload)
 
         potable_pct = min(max(prob_potable * 100.0, 0.0), 100.0)
         unpotable_pct = min(max((1.0 - prob_potable) * 100.0, 0.0), 100.0)
