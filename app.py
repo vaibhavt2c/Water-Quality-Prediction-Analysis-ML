@@ -2,7 +2,7 @@
 AquaScreen — Water Quality Prediction and Analysis
 White-and-blue Streamlit web application with a top navigation bar,
 custom vector SVG icons, smooth hover micro-interactions, interactive
-potability screening with potable & unpotable demo presets, and benchmarks.
+potability screening, and benchmarks.
 """
 
 from pathlib import Path
@@ -170,29 +170,6 @@ st.markdown(
         font-size: 0.76rem;
         color: var(--slate-500);
         font-weight: 500;
-    }
-
-    /* Demo Banner */
-    .demo-strip {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-        background: var(--blue-50);
-        border: 1px solid var(--blue-100);
-        border-radius: 12px;
-        padding: 0.65rem 1rem;
-        margin-bottom: 0.85rem;
-    }
-    .demo-strip-title {
-        font-size: 0.85rem;
-        font-weight: 700;
-        color: var(--blue-950);
-    }
-    .demo-strip-sub {
-        font-size: 0.78rem;
-        color: var(--slate-600);
     }
 
     /* Hero Section */
@@ -601,35 +578,6 @@ FEATURE_COLS = [
     "Turbidity",
 ]
 
-DEMO_SAMPLES = {
-    "Potable Demo (Safe Profile)": {
-        "ph": 9.44,
-        "Hardness": 145.80,
-        "Solids": 13168.53,
-        "Chloramines": 9.44,
-        "Sulfate": 310.58,
-        "Conductivity": 592.66,
-        "Organic_carbon": 8.61,
-        "Trihalomethanes": 77.58,
-        "Turbidity": 3.88,
-        "miss_ph": False,
-        "miss_sulf": False,
-    },
-    "Unpotable Demo (High Risk)": {
-        "ph": 3.80,
-        "Hardness": 295.00,
-        "Solids": 48000.00,
-        "Chloramines": 11.40,
-        "Sulfate": 455.00,
-        "Conductivity": 690.00,
-        "Organic_carbon": 24.00,
-        "Trihalomethanes": 112.00,
-        "Turbidity": 6.10,
-        "miss_ph": False,
-        "miss_sulf": False,
-    },
-}
-
 BENCHMARK_DF = pd.DataFrame(
     [
         {"Model": "SVM (RBF)", "CV ROC-AUC (%)": 70.36, "Test Acc (%)": 62.20, "Test F1 (%)": 51.18, "Precision (%)": 51.59, "Recall (%)": 50.78, "False Positives": "122 / 400"},
@@ -693,71 +641,6 @@ def load_dataset():
     if DATA_PATH.exists():
         return pd.read_csv(DATA_PATH)
     return None
-
-
-def predict_sample(model, sample_dict: dict) -> tuple[int, float]:
-    input_df = pd.DataFrame([sample_dict])
-    pred = int(model.predict(input_df)[0])
-    if hasattr(model, "predict_proba"):
-        prob_potable = float(model.predict_proba(input_df)[0, 1])
-    else:
-        score = float(model.decision_function(input_df)[0])
-        prob_potable = float(1.0 / (1.0 + np.exp(-score)))
-    return pred, prob_potable
-
-
-def render_prediction_card(pred: int, prob_potable: float):
-    potable_pct = min(max(prob_potable * 100.0, 0.0), 100.0)
-    unpotable_pct = min(max((1.0 - prob_potable) * 100.0, 0.0), 100.0)
-
-    if pred == 1:
-        st.markdown(
-            f"""
-            <div class="result-potable">
-                <div class="result-header">
-                    <div class="result-title-wrap">
-                        <span style="color:#1d4ed8; display:inline-flex;">{ICONS['check']}</span>
-                        <span style="font-size:1.08rem; font-weight:800; color:#1e3a8a;">
-                            Screening Output: Potable (Class 1)
-                        </span>
-                    </div>
-                    <span class="score-pill-blue">Potability Score: {potable_pct:.2f}%</span>
-                </div>
-                <div style="font-size:0.9rem; color:#1e40af; line-height:1.55;">
-                    Model predicts <strong>Potable</strong> with a <strong>{potable_pct:.2f}%</strong> confidence score.
-                    Use strictly as an early physicochemical screen; verify with certified lab analysis.
-                </div>
-                <div class="score-track">
-                    <div class="score-fill-blue" style="width:{potable_pct:.2f}%;"></div>
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    else:
-        st.markdown(
-            f"""
-            <div class="result-unpotable">
-                <div class="result-header">
-                    <div class="result-title-wrap">
-                        <span style="color:#dc2626; display:inline-flex;">{ICONS['alert']}</span>
-                        <span style="font-size:1.08rem; font-weight:800; color:#7f1d1d;">
-                            Screening Output: Unpotable (Class 0)
-                        </span>
-                    </div>
-                    <span class="score-pill-red">Unpotable Risk Score: {unpotable_pct:.2f}% (Potable: {potable_pct:.2f}%)</span>
-                </div>
-                <div style="font-size:0.9rem; color:#991b1b; line-height:1.55;">
-                    Model predicts <strong>Unpotable</strong> (estimated potable probability: <strong>{potable_pct:.2f}%</strong>).
-                    Flagged for treatment review or accredited laboratory verification.
-                </div>
-                <div class="score-track">
-                    <div class="score-fill-red" style="width:{unpotable_pct:.2f}%;"></div>
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
 
 
 # -----------------------------------------------------------------------------
@@ -867,7 +750,7 @@ def render_home():
         (
             "flask",
             "Live Physicochemical Screening",
-            "Test custom water parameters or compare side-by-side Potable vs. Unpotable demo profiles across all nine physicochemical indicators.",
+            "Test individual water profiles across pH, Hardness, Solids, Chloramines, Sulfate, Conductivity, Organic Carbon, Trihalomethanes, and Turbidity—including missing-value handling.",
         ),
         (
             "chart",
@@ -939,12 +822,12 @@ def render_home():
 
 
 # =============================================================================
-# PAGE 2: LIVE POTABILITY PREDICTOR (Both Potable & Unpotable Demos + Form)
+# PAGE 2: LIVE POTABILITY PREDICTOR (Blue for Potable, Red for Unpotable)
 # =============================================================================
 def render_predictor():
     st.markdown('<div class="section-kicker">Inference</div>', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Live Water Potability Screening</div>', unsafe_allow_html=True)
-    st.write("Test both Potable and Unpotable demo profiles below, or enter custom physicochemical parameters to run live inference.")
+    st.write("Enter the nine physicochemical water parameters below to run direct potability inference using the trained scikit-learn pipeline.")
 
     model = load_model()
     if model is None:
@@ -954,49 +837,21 @@ def render_predictor():
         )
         return
 
-    defaults = DEMO_SAMPLES["Potable Demo (Safe Profile)"]
+    defaults = {
+        "ph": 7.15,
+        "Hardness": 185.0,
+        "Solids": 18500.0,
+        "Chloramines": 7.2,
+        "Sulfate": 325.0,
+        "Conductivity": 410.0,
+        "Organic_carbon": 12.5,
+        "Trihalomethanes": 62.0,
+        "Turbidity": 3.5,
+        "miss_ph": False,
+        "miss_sulf": False,
+    }
     for k, v in defaults.items():
         st.session_state.setdefault(f"in_{k}", v)
-
-    st.markdown(
-        """
-        <div class="demo-strip">
-            <span class="demo-strip-title">Quick Demo: Potable &amp; Unpotable Samples</span>
-            <span class="demo-strip-sub">Click a preset to load its parameters, or click "Show Both Predictions" to compare side by side</span>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    demo_triggered = False
-    show_both = False
-    d1, d2, d3 = st.columns(3)
-    with d1:
-        if st.button("Potable Demo (Safe Profile)", key="btn_demo_potable", type="secondary", use_container_width=True):
-            for k, v in DEMO_SAMPLES["Potable Demo (Safe Profile)"].items():
-                st.session_state[f"in_{k}"] = v
-            demo_triggered = True
-    with d2:
-        if st.button("Unpotable Demo (High Risk)", key="btn_demo_unpotable", type="secondary", use_container_width=True):
-            for k, v in DEMO_SAMPLES["Unpotable Demo (High Risk)"].items():
-                st.session_state[f"in_{k}"] = v
-            demo_triggered = True
-    with d3:
-        if st.button("Show Both Predictions", key="btn_show_both", type="primary", use_container_width=True):
-            show_both = True
-
-    if show_both:
-        b1, b2 = st.columns(2)
-        with b1:
-            st.markdown("**1. Potable Sample Output**")
-            pot_payload = {k: DEMO_SAMPLES["Potable Demo (Safe Profile)"][k] for k in FEATURE_COLS}
-            p_pred, p_prob = predict_sample(model, pot_payload)
-            render_prediction_card(p_pred, p_prob)
-        with b2:
-            st.markdown("**2. Unpotable Sample Output**")
-            unpot_payload = {k: DEMO_SAMPLES["Unpotable Demo (High Risk)"][k] for k in FEATURE_COLS}
-            u_pred, u_prob = predict_sample(model, unpot_payload)
-            render_prediction_card(u_pred, u_prob)
 
     with st.form("prediction_form"):
         c1, c2, c3 = st.columns(3)
@@ -1017,20 +872,80 @@ def render_predictor():
 
         submitted = st.form_submit_button("Run Potability Screening", type="primary", use_container_width=True)
 
-    if submitted or demo_triggered:
-        sample_payload = {
-            "ph": np.nan if st.session_state["in_miss_ph"] else st.session_state["in_ph"],
-            "Hardness": st.session_state["in_Hardness"],
-            "Solids": st.session_state["in_Solids"],
-            "Chloramines": st.session_state["in_Chloramines"],
-            "Sulfate": np.nan if st.session_state["in_miss_sulf"] else st.session_state["in_Sulfate"],
-            "Conductivity": st.session_state["in_Conductivity"],
-            "Organic_carbon": st.session_state["in_Organic_carbon"],
-            "Trihalomethanes": st.session_state["in_Trihalomethanes"],
-            "Turbidity": st.session_state["in_Turbidity"],
-        }
-        pred, prob_potable = predict_sample(model, sample_payload)
-        render_prediction_card(pred, prob_potable)
+    if submitted:
+        input_df = pd.DataFrame(
+            [
+                {
+                    "ph": np.nan if miss_ph else ph,
+                    "Hardness": hardness,
+                    "Solids": solids,
+                    "Chloramines": chloramines,
+                    "Sulfate": np.nan if miss_sulf else sulfate,
+                    "Conductivity": conductivity,
+                    "Organic_carbon": organic_carbon,
+                    "Trihalomethanes": trihalomethanes,
+                    "Turbidity": turbidity,
+                }
+            ]
+        )
+        pred = int(model.predict(input_df)[0])
+        if hasattr(model, "predict_proba"):
+            prob_potable = float(model.predict_proba(input_df)[0, 1])
+        else:
+            score = float(model.decision_function(input_df)[0])
+            prob_potable = float(1.0 / (1.0 + np.exp(-score)))
+
+        potable_pct = min(max(prob_potable * 100.0, 0.0), 100.0)
+        unpotable_pct = min(max((1.0 - prob_potable) * 100.0, 0.0), 100.0)
+
+        if pred == 1:
+            st.markdown(
+                f"""
+                <div class="result-potable">
+                    <div class="result-header">
+                        <div class="result-title-wrap">
+                            <span style="color:#1d4ed8; display:inline-flex;">{ICONS['check']}</span>
+                            <span style="font-size:1.08rem; font-weight:800; color:#1e3a8a;">
+                                Screening Output: Potable (Class 1)
+                            </span>
+                        </div>
+                        <span class="score-pill-blue">Potability Score: {potable_pct:.2f}%</span>
+                    </div>
+                    <div style="font-size:0.9rem; color:#1e40af; line-height:1.55;">
+                        Model predicts <strong>Potable</strong> with a <strong>{potable_pct:.2f}%</strong> confidence score.
+                        Use strictly as an early physicochemical screen; verify with certified lab analysis.
+                    </div>
+                    <div class="score-track">
+                        <div class="score-fill-blue" style="width:{potable_pct:.2f}%;"></div>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown(
+                f"""
+                <div class="result-unpotable">
+                    <div class="result-header">
+                        <div class="result-title-wrap">
+                            <span style="color:#dc2626; display:inline-flex;">{ICONS['alert']}</span>
+                            <span style="font-size:1.08rem; font-weight:800; color:#7f1d1d;">
+                                Screening Output: Unpotable (Class 0)
+                            </span>
+                        </div>
+                        <span class="score-pill-red">Unpotable Risk Score: {unpotable_pct:.2f}% (Potable: {potable_pct:.2f}%)</span>
+                    </div>
+                    <div style="font-size:0.9rem; color:#991b1b; line-height:1.55;">
+                        Model predicts <strong>Unpotable</strong> (estimated potable probability: <strong>{potable_pct:.2f}%</strong>).
+                        Flagged for treatment review or accredited laboratory verification.
+                    </div>
+                    <div class="score-track">
+                        <div class="score-fill-red" style="width:{unpotable_pct:.2f}%;"></div>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
 
 # =============================================================================
